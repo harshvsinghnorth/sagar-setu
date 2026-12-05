@@ -1459,3 +1459,50 @@ Found along the way:
   under `docs/report/`. The first-pass drafts in `docs/` are stale and can be deleted once
   Word is closed.
 - The architecture figure's data sources now include GDACS and NDMA.
+
+### Step 43 · The map never drew anything, and PFZ questions never used A* (2026-12-05)
+
+Two problems, reported as one: *"when I ask for the shortest PFZ we don't highlight it or show
+the path — so what is the point of all the h\* stuff?"*
+
+**1. No GeoJSON layer had ever rendered in the dev server.** The maps showed only the raster
+base map and the HTML labels: no fishing zones, no routes, no EEZ or IMBL lines, no projected
+track. Diagnosis: `queryRenderedFeatures` returned 0 for every vector layer while the sources
+held data, and `isSourceLoaded` was false for all of them — including a freshly added test
+source, so it was not our data. MapLibre parses GeoJSON in a worker loaded with
+`new URL('./maplibre-gl-worker.mjs', import.meta.url)`; Vite's dependency pre-bundling
+rewrites the import but does not emit that file, so it 404s at
+`/node_modules/.vite/deps/maplibre-gl-worker.mjs` and every source stays unparsed —
+**silently, with nothing in the console**. Fixed with `optimizeDeps: { exclude: ['maplibre-gl'] }`
+in `web/vite.config.ts`. The production build was checked separately and was never affected.
+
+This is why every map in the report and the demo looked bare. All the report screenshots were
+regenerated.
+
+**2. A fishing-zone question now routes to the zone.** The A* search only ran for an explicit
+route question, so the one question a fisherman actually asks — *where are the fish* — got a
+bearing and no path. `geospatial()` now runs the same search for PFZ intent (to the nearest
+zone, or a named one), `GeoFinding.route_pfz_rank` records which zone it chose, and the planner
+reads "PFZ #2" / "shortest" / "nearest" for PFZ questions as it already did for routes.
+
+**3. The destination zone is highlighted.** The API marks the routed zone `destination: true`;
+the map draws it thick and dark (8 px) and the others pale (3.5 px, 55 % opacity), drops the
+redundant dashed bearing to it, and labels it with the route distance and time.
+
+Two regressions this caused, both found by checking the answer rather than the tests:
+- **Synthesis slowed from 2 s to 13.6 s** and fell back to templates, because the full route
+  brief (legs, straight-line comparison) doubled the brief. `_route_brief(compact=True)` for
+  PFZ intent keeps the distance, time, margin and caveats and drops the rest — the map shows
+  the shape. Back to ~1.9 s via the model.
+- **The model invented a data-gap sentence** ("we could not check wind, waves, currents…")
+  when the brief had no gaps at all, and later blamed the wrong source for a stored copy.
+  Both were prompt faults: rule 3 now forbids naming anything the brief does not list and maps
+  each source id to the data it means.
+
+Verified in the browser: zones, route, EEZ, IMBL and track all draw; the Rameswaram border
+question shows the Palk Bay boundary and the crossing point for the first time. Bank:
+**53/53 understood, 53/53 behaved.** Tests 221 → 223.
+
+*Note:* `scripts/report_toc_pages.ps1` left Word holding the report file open, so the last
+caption fix could not be written. The fix is in `scripts/build_report.js`; rebuild it once
+Word is closed.

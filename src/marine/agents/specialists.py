@@ -62,6 +62,7 @@ class GeoFinding(BaseModel):
     crossing: CrossingPrediction | None = None
     route: RouteSummary | None = None
     route_note: str | None = None  # why no route was attempted
+    route_pfz_rank: int | None = None  # which zone in `pfz` the route goes to (1-based)
 
 
 class AnalyticsFinding(BaseModel):
@@ -149,13 +150,18 @@ async def geospatial(ctx: ToolContext, plan: Plan) -> GeoFinding:
                 lat=p.lat, lon=p.lon, heading_deg=plan.heading_deg, speed_kt=plan.speed_kt
             ),
         ).prediction
-    if plan.intent == Intent.ROUTE:
+    # A fishing-zone question is answered with the way to get there, not only a bearing: the
+    # same A* search runs for PFZ as for an explicit route question (the zone is the goal).
+    if plan.intent in (Intent.ROUTE, Intent.PFZ):
         if not f.pfz:
-            f.route_note = "no fishing-zone advisory near this harbour to route to"
+            # For a PFZ question `pfz_note` already says there is no advisory here.
+            if plan.intent == Intent.ROUTE:
+                f.route_note = "no fishing-zone advisory near this harbour to route to"
         else:
             k = min(plan.pfz_index or 1, len(f.pfz))
             z = f.pfz[k - 1]
             start, end = window_for(plan)
+            f.route_pfz_rank = k
             f.route = await plan_sea_route(
                 ctx,
                 RouteQuery(

@@ -88,10 +88,15 @@ def _fmt_obs(o, label: str) -> str:
     return f"{label} {o.value:g} {o.unit} [{o.id}; {o.source}; for {o.valid_time.astimezone().strftime('%H:%M')} local; grid {o.distance_km:g} km away; fetched {age_s} ago; {freshness}]"
 
 
-def _route_brief(r) -> tuple[list[str], set[float], list[str]]:
+def _route_brief(r, compact: bool = False) -> tuple[list[str], set[float], list[str]]:
     """Route lines for the brief, the numbers they introduce, and any degradation note.
     Distances, bearings and times are geometry computed from the route, like PFZ distances;
-    the sea-state numbers are route_* ledger observations."""
+    the sea-state numbers are route_* ledger observations.
+
+    `compact` drops the leg-by-leg breakdown and the straight-line comparison, keeping the
+    distance, the time, the sea state and the caveats. A "where are the fish" answer carries
+    the route as one sentence; the map already shows its shape. The full form belongs to a
+    question that actually asked for the route."""
     lines = [
         f"destination: {r.destination}, {r.direct_distance_km:g} km to the {r.direct_compass} "
         "in a straight line"
@@ -105,7 +110,10 @@ def _route_brief(r) -> tuple[list[str], set[float], list[str]]:
         return lines, nums, degraded
     h, m = divmod(round(r.eta_min), 60)
     lines.append(f"suggested route: {r.distance_km:g} km, about {h} h {m} min at {r.speed_kt:g} kt")
-    lines.append("legs: " + "; ".join(f"{leg.distance_km:g} km {leg.compass}" for leg in r.legs))
+    if not compact:
+        lines.append(
+            "legs: " + "; ".join(f"{leg.distance_km:g} km {leg.compass}" for leg in r.legs)
+        )
     lines.append(
         f"the route stays at least {r.min_imbl_km:g} km inside the maritime boundary "
         f"(safety margin {r.margin_km:g} km)"
@@ -118,7 +126,8 @@ def _route_brief(r) -> tuple[list[str], set[float], list[str]]:
         )
     elif r.direct_crosses_land:
         lines.append("the straight line crosses land; the route goes round it")
-    else:
+    elif not compact:
+        # Only worth a line when the straight line was an option the answer should rule in.
         lines.append(
             f"the straight line stays in Indian waters, closest {r.direct_min_imbl_km:g} km "
             "to the boundary"
@@ -277,7 +286,9 @@ def build_brief(
         if geo.route_note:
             b.route.append(geo.route_note)
         if geo.route:
-            lines, route_nums, degraded = _route_brief(geo.route)
+            lines, route_nums, degraded = _route_brief(
+                geo.route, compact=plan.intent == Intent.PFZ
+            )
             b.route += lines
             b.degradation += degraded
             nums |= route_nums
@@ -423,7 +434,7 @@ SYNTHESIS_SYSTEM = """You write the reply of a marine safety assistant for small
 Absolute rules:
 1. If the BRIEF has a VERDICT line, that verdict (GO / CAUTION / DO NOT SAIL) is final: state it first, plainly, and never soften it, hedge it, or add your own judgement about safety. If the BRIEF has NO VERDICT line, no safety assessment was made: do not write GO, CAUTION, DO NOT SAIL, safe, or unsafe anywhere in the reply — report the facts only.
 2. Use ONLY numbers that appear in the BRIEF. Do not compute, convert, round differently, or estimate any number. If a value is not in the BRIEF, do not mention one.
-3. If the BRIEF has a "degradation" section, one sentence of your reply MUST say that some data is old or from a stored copy, naming exactly which data the degradation section names (waves, wind/weather, fishing zone advisory, …) and nothing else. If it lists "data gaps", say in one short sentence what could not be checked. The user must know what we could not check.
+3. If the BRIEF has a "degradation" section, one sentence of your reply MUST say that some data is old or from a stored copy, naming only the data the degradation section actually lists. Each line there begins with the source, which names the data: open_meteo/marine = waves and currents, open_meteo/weather = wind and weather, noaa_coastwatch/viirs_chl = chlorophyll, incois/pfz = the fishing-zone advisory, gdacs = cyclone information, ndma/sachet = lightning warnings. Never name a source the section does not list. If it lists "data gaps", say in one short sentence what could not be checked, naming only the items listed there. If the BRIEF has NO "data gaps" section, never write that anything could not be checked, and never list what the BRIEF does not mention — a question about fishing zones is not asked about waves or wind, and their absence is not a gap.
 4. Write in {language}. Simple spoken register, as to a working fisherman, not a scientist. Short sentences. No markdown headers, no bullet symbols, at most 6 sentences unless the BRIEF has many findings.
 5. Give the practical bearing and distance for fishing zones as a fisherman would use them (compass point and km).
 6. Do not add safety tips, disclaimers or advice beyond what the BRIEF supports.

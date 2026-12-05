@@ -360,6 +360,27 @@ async def test_graph_pfz_question_skips_risk_and_reports_zones(live_from_snapsho
     assert out["answer"].verification.ok, out["answer"].verification.unsupported
 
 
+async def test_a_fishing_zone_question_also_routes_to_the_nearest_zone(live_from_snapshot):
+    """Asking where the fish are is answered with the way to get there, not only a bearing —
+    otherwise the A* search never runs for the question a fisherman actually asks."""
+    from marine.geo.boundaries import position_status
+
+    out = await ask("where are the fish near kochi", llm=None, ctx=ToolContext())
+    geo = out["geo"]
+    assert geo.route_pfz_rank == 1  # the nearest zone, unless the question names another
+    r = geo.route
+    assert r is not None and r.found and r.destination == "PFZ #1"
+    assert all(position_status(*p).zone == "eez" for p in r.path)
+    assert "not a navigation chart" in out["answer"].text
+    assert out["verdict"] is None  # still a fishing question, not a go/no-go one
+
+
+async def test_a_named_zone_is_routed_to_instead_of_the_nearest(live_from_snapshot):
+    out = await ask("show me PFZ #2 from kochi", llm=None, ctx=ToolContext())
+    geo = out["geo"]
+    assert geo.route_pfz_rank == 2 and geo.route.destination == "PFZ #2"
+
+
 def test_general_knowledge_may_echo_the_askers_own_number_but_forecasts_may_not():
     from marine.agents.planner import Plan
     from marine.agents.synthesis import build_brief

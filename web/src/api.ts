@@ -83,7 +83,7 @@ export interface AskResult {
   map: {
     location?: { lat: number; lon: number; name: string };
     pfz?: GeoJSON.FeatureCollection;
-    pfz_bearings?: { rank: number; to: [number, number]; distance_km: number; bearing_deg: number; compass: string; state: string }[];
+    pfz_bearings?: { rank: number; to: [number, number]; distance_km: number; bearing_deg: number; compass: string; state: string; destination: boolean }[];
     nearest_imbl?: { name: string; other_state: string; distance_km: number; bearing_deg: number; compass: string; closest: [number, number]; zone: string };
     track?: { points: [number, number][]; crossing: [number, number] | null; boundary: string | null; minutes: number | null; within_horizon: boolean };
     route?: {
@@ -97,6 +97,7 @@ export interface AskResult {
       min_imbl_km: number | null;
       direct_crosses_border: boolean;
       sea_state_source: string;
+      dest_rank: number | null; // which PFZ in `pfz` the route goes to (1-based)
     };
     conditions?: Record<string, { value: number; unit: string; valid_time: string; provenance: Provenance }>;
   };

@@ -439,7 +439,7 @@ add(P("Because the IMD API key could not be obtained, two free, keyless sources 
 add(H3("Indian Languages and Offline Operation"));
 add(P("When the language model is reachable it plans non-English questions and writes the answers. When it is not — no network, or the free daily quota is exhausted — a deterministic path takes over: a Tamil, Hindi and Malayalam planner matches keywords and about 90 harbour names written in Tamil, Devanagari and Malayalam script by word stem (so *இராமேஸ்வரத்தில்*, \"in Rameswaram\", is found from its stem), and the answer is assembled from translated templates that carry every number across unchanged, so the verifier treats it exactly as it treats the English template."));
 add(figure(path.join(FIG, "screen_tamil.png"),
-  "A Tamil question about leaving Rameswaram on a heading of 90° at 8 knots. The verdict is CAUTION because the heading reaches the Sri Lanka boundary in 94.5 minutes; the agent trace shows the time taken by each stage.", 0.95));
+  "A Tamil question about leaving Rameswaram on a heading of 90° at 8 knots, answered in Tamil. The map shows the India–Sri Lanka boundary, the projected track and the point where it would cross; the agent trace gives the time taken by each stage.", 0.95));
 
 // ---------------------------------------------------------------- 9 Results
 add(H1("Results / Performance"));
@@ -489,9 +489,9 @@ add(sub("Speed"));
 add(P("The safety decision itself takes about 0.1 ms and collecting the data typically under a second. Route search on a grid of about 1,600 cells takes well under a second. Most of the response time is spent in the two language-model stages, so English questions planned by deterministic rules answer fastest; offline, answers take about 0.2 s."));
 add(sub("Screens"));
 add(figure(path.join(FIG, "screen_border.png"),
-  "Predictive border warning: heading 90° at 8 knots from Rameswaram reaches the Sri Lanka boundary in 94.5 minutes, so the verdict is CAUTION with the advice to change heading before then.", 0.95));
+  "Predictive border warning: the track projected from Rameswaram on a heading of 90° at 8 knots, the point where it meets the India–Sri Lanka boundary, and the minutes remaining — the warning is given before the crossing, not after.", 0.95));
 add(figure(path.join(FIG, "screen_route.png"),
-  "Route from Kochi to the nearest fishing zone: 47.3 km in about 3 h 32 min at 7 knots, graded along its whole length, with the cyclone and lightning checks in the answer.", 0.95));
+  "Route from Kochi to the nearest fishing zone. The destination zone is drawn thick and dark and the other zones pale, the route is graded along its whole length, and the cyclone and lightning checks appear in the answer.", 0.95));
 add(figure(path.join(FIG, "screen_bank.png"), "The question-bank panel inside the interface, with the result of the last run beside each question.", 0.95));
 add(sub("Software quality"));
 add(P("The project has 221 automated tests covering the risk rules, geometry, route search, data sources (using saved real responses), planner, synthesis, verifier, languages and the end-to-end graph. They run in about 15 seconds and are run after every change."));

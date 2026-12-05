@@ -269,6 +269,8 @@ def _result_payload(state: dict) -> dict:
             "name": plan.location.name,
         }
     if geo:
+        # The zone the route goes to is drawn differently from the rest (see MapView).
+        dest_rank = geo.route_pfz_rank if geo.route and geo.route.found else None
         m["pfz"] = {
             "type": "FeatureCollection",
             "features": [
@@ -282,6 +284,7 @@ def _result_payload(state: dict) -> dict:
                         "bearing_deg": z.bearing_deg,
                         "compass": z.compass,
                         "rank": i,
+                        "destination": i == dest_rank,
                     },
                     "geometry": {
                         "type": "MultiLineString",
@@ -299,6 +302,7 @@ def _result_payload(state: dict) -> dict:
                 "bearing_deg": z.bearing_deg,
                 "compass": z.compass,
                 "state": z.state,
+                "destination": i == dest_rank,
             }
             for i, z in enumerate(geo.pfz, 1)
         ]
@@ -337,6 +341,7 @@ def _result_payload(state: dict) -> dict:
                 "min_imbl_km": r.min_imbl_km,
                 "direct_crosses_border": r.direct_crosses_border,
                 "sea_state_source": r.sea_state_source,
+                "dest_rank": geo.route_pfz_rank,
             }
     if ocean:
         m["conditions"] = {

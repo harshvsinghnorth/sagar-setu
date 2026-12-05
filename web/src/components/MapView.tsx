@@ -48,8 +48,13 @@ export default function MapView({ geo, result }: { geo: StaticGeo | null; result
       map.addLayer({ id: "eez-line", type: "line", source: "eez", paint: { "line-color": "#52514e", "line-width": 1, "line-opacity": 0.7 } });
       map.addLayer({ id: "imbl-line", type: "line", source: "imbl", paint: { "line-color": "#eb6834", "line-width": 2, "line-dasharray": [3, 2] } });
       map.addLayer({ id: "harbours-pt", type: "circle", source: "harbours", paint: { "circle-radius": 4, "circle-color": "#2a78d6", "circle-stroke-color": "#fff", "circle-stroke-width": 1 } });
-      map.addLayer({ id: "pfz-line", type: "line", source: "pfz", paint: { "line-color": "#1baf7a", "line-width": 4, "line-opacity": 0.9 } });
-      map.addLayer({ id: "bearing-line", type: "line", source: "bearings", paint: { "line-color": "#1baf7a", "line-width": 1.5, "line-dasharray": [2, 2] } });
+      // The zone the route goes to is thick and dark; the rest recede so the target is obvious.
+      map.addLayer({ id: "pfz-line", type: "line", source: "pfz", layout: { "line-cap": "round" }, paint: {
+        "line-color": ["case", ["get", "destination"], "#0a7f55", "#1baf7a"],
+        "line-width": ["case", ["get", "destination"], 8, 3.5],
+        "line-opacity": ["case", ["get", "destination"], 1, 0.55],
+      } });
+      map.addLayer({ id: "bearing-line", type: "line", source: "bearings", paint: { "line-color": "#1baf7a", "line-width": 1.5, "line-dasharray": [2, 2], "line-opacity": 0.8 } });
       map.addLayer({ id: "imbl-closest-line", type: "line", source: "imbl-closest", paint: { "line-color": "#eb6834", "line-width": 1.5, "line-dasharray": [1, 2] } });
       map.addLayer({ id: "track-line", type: "line", source: "track", paint: { "line-color": "#2a78d6", "line-width": 3 } });
       // The straight line for comparison (red when it would cross the IMBL), then the route over it.
@@ -59,6 +64,8 @@ export default function MapView({ geo, result }: { geo: StaticGeo | null; result
       map.addLayer({ id: "crossing-pt", type: "circle", source: "crossing", paint: { "circle-radius": 8, "circle-color": "#e34948", "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
       map.addLayer({ id: "location-pt", type: "circle", source: "location", paint: { "circle-radius": 7, "circle-color": "#2a78d6", "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
       ready.current = true;
+      // Dev only: lets the map be inspected from the console while debugging layers.
+      if (import.meta.env.DEV) (window as unknown as { __map?: MLMap }).__map = map;
       if (geo) applyStatic(map, geo);
     });
     mapRef.current = map;
@@ -100,7 +107,8 @@ function applyResult(map: MLMap, r: AskResult | null) {
   setData(map, "pfz", m.pfz ?? EMPTY);
   setData(map, "bearings", {
     type: "FeatureCollection",
-    features: (m.pfz_bearings ?? []).map((b) => ({ type: "Feature", properties: { rank: b.rank }, geometry: { type: "LineString", coordinates: [here, b.to] } })),
+    // No dashed bearing to the zone the route reaches — the route line already goes there.
+    features: (m.pfz_bearings ?? []).filter((b) => !b.destination).map((b) => ({ type: "Feature", properties: { rank: b.rank }, geometry: { type: "LineString", coordinates: [here, b.to] } })),
   });
   setData(map, "imbl-closest", m.nearest_imbl && m.nearest_imbl.distance_km < 120
     ? { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [here, m.nearest_imbl.closest] } }] }
@@ -117,13 +125,16 @@ function applyResult(map: MLMap, r: AskResult | null) {
     : EMPTY);
 
   label(map, here, m.location.name, "loc");
-  for (const b of m.pfz_bearings ?? []) label(map, b.to, `PFZ #${b.rank} · ${b.distance_km} km ${b.compass}`, "pfz");
+  for (const b of m.pfz_bearings ?? []) {
+    if (b.destination) continue; // labelled below with the route's distance and time
+    label(map, b.to, `PFZ #${b.rank} · ${b.distance_km} km ${b.compass}`, "pfz");
+  }
   if (m.track?.crossing) label(map, m.track.crossing, `${m.track.boundary} · ${m.track.minutes} min`, "cross");
   if (m.nearest_imbl && m.nearest_imbl.distance_km < 120 && !m.track?.crossing) label(map, m.nearest_imbl.closest, `${m.nearest_imbl.name} · ${m.nearest_imbl.distance_km} km ${m.nearest_imbl.compass}`, "cross");
   if (m.route) {
     const h = Math.floor(m.route.eta_min / 60), mins = Math.round(m.route.eta_min % 60);
     label(map, m.route.dest, route
-      ? `Route to ${m.route.destination} · ${m.route.distance_km} km · ${h} h ${mins} min`
+      ? `${m.route.destination} · route ${m.route.distance_km} km · ${h} h ${mins} min`
       : `${m.route.destination} · no route: ${m.route.reason}`, route ? "route" : "cross");
   }
 

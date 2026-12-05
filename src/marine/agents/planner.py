@@ -106,7 +106,7 @@ def tasks_for(plan: Plan) -> list[Task]:
                 id="geo",
                 agent="geospatial",
                 tool="get_pfz_advisory+check_position+predict_boundary_crossing"
-                + ("+plan_sea_route" if i == Intent.ROUTE else ""),
+                + ("+plan_sea_route" if i in (Intent.ROUTE, Intent.PFZ) else ""),
             )
         )
     if i in (Intent.CHLOROPHYLL, Intent.PFZ):
@@ -287,7 +287,7 @@ HINGLISH = frozenset(
 
 
 _PFZ_NUMBER = re.compile(r"\b(?:pfz|zone)\s*(?:#|no\.?|number)?\s*(\d{1,2})\b")
-_ORDINALS = {"nearest": 1, "closest": 1, "first": 1, "second": 2, "third": 3}
+_ORDINALS = {"nearest": 1, "closest": 1, "shortest": 1, "first": 1, "second": 2, "third": 3}
 
 
 def _pfz_index(q: str) -> int | None:
@@ -422,7 +422,7 @@ def fast_plan(query: str) -> Plan | None:
         vessel=vessel,
         heading_deg=float(hm.group(1)) if hm else None,
         speed_kt=float(sm.group(1)) if sm else None,
-        pfz_index=_pfz_index(q) if intent == Intent.ROUTE else None,
+        pfz_index=_pfz_index(q) if intent in (Intent.ROUTE, Intent.PFZ) else None,
         source="fast_path",
     )
 
@@ -433,7 +433,7 @@ PLANNER_SYSTEM = """You are the planner for a marine safety assistant used by sm
 
 Classify `intent`:
 - safety: asking whether it is safe / OK to go to sea or fish (go / no-go).
-- pfz: asking where the fish are, fishing zones, INCOIS PFZ advisory.
+- pfz: asking where the fish are, fishing zones, INCOIS PFZ advisory. Set `pfz_index` if a particular zone is named ("the nearest"/"shortest" = 1, "PFZ #2" or "second zone" = 2), else null.
 - boundary: distance to or crossing of the maritime boundary (Sri Lanka, Pakistan, EEZ), detention risk.
 - route: the best / safest / shortest way or path to get from the harbour to a fishing zone. Set `pfz_index` if a particular zone is named (1 = nearest, "PFZ #2" or "second zone" = 2), else null. Asking only how FAR a zone is, or where it is, is pfz, not route.
 - conditions: asking about waves, wind, swell, visibility, currents, sea temperature — without asking for a verdict.
