@@ -11,3 +11,6 @@ data/eval/daily_log.txt
 
 # Word lock files
 ~$*
+
+# Stale first-pass report drafts; the report lives in docs/report/
+docs/Sagar_Setu_Project_Report.*
