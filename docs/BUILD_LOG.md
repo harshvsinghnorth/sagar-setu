@@ -1535,3 +1535,26 @@ Verified live: SACHET answered in 19 ms with one warning in force (Jammu & Kashm
 Kochi safety question grades all seven parameters with lightning as
 `proxy/GO — no official lightning warning near this area for the window` and no gaps at all.
 Tests 223 → 224.
+
+### Step 45 · The walkthrough document for the final presentation (2026-12-06)
+
+`docs/VIVA_WALKTHROUGH.md` — the whole project in one place for the external panel: the
+module map with the dependency direction, a **live traced** pipeline for a safety question
+and a route question (real timings taken today, not a diagram), where every number comes
+from, a feature-to-file table for "which code does this?", the evaluation numbers, and the
+likely questions with answers.
+
+Two things it records that were not written down anywhere before:
+
+- **The stack is layered with one-way dependencies**: web → api → graph → agents → tools →
+  {risk, geo} → sources → ledger. `risk/` imports nothing but its own thresholds and does not
+  know the network exists. That is the answer to "is it all tangled together" and the reason
+  the verdict is testable.
+- **Why the route distance can read lower than the PFZ bearing distance** (34.8 km vs
+  40.1 km at Kochi): the bearing is measured from the harbour coordinate, which is inside the
+  backwaters; the route starts at the nearest navigable cell that connects to open water, and
+  both route and straight-line figures are quoted from there.
+
+Trace recorded: safety question 1 318 ms end to end deterministic (planner 44 ms, fan-out
+793 ms, engine 0.086 ms, template 1 ms), 133 observations, 0 missing, all 7 parameters graded
+GO. Route question 311 ms warm, A* search 114 ms over a ~2 km grid, 145 observations.
