@@ -13,7 +13,6 @@ from pydantic import BaseModel, Field
 from marine.ledger import EvidenceLedger
 from marine.risk.rules import RiskInputs, RiskVerdict, evaluate
 from marine.risk.thresholds import VesselClass
-from marine.sources import imd
 from marine.tools.context import ToolContext
 from marine.tools.hazards import HazardQuery, check_hazards
 from marine.tools.ocean import PointWindow, SeriesResult, fan_out
@@ -60,8 +59,7 @@ def cyclone_status(ctx: ToolContext) -> FeedStatus:
 
 
 def lightning_status(ctx: ToolContext) -> FeedStatus:
-    """Were official lightning warnings (NDMA SACHET, via `check_hazards`) checked? Strike
-    locations remain unavailable either way (IMD key)."""
+    """Were official lightning warnings (NDMA SACHET, via `check_hazards`) checked?"""
     return _status(ctx, "lightning", "lightning_warnings_in_force", "lightning_warnings")
 
 
@@ -99,6 +97,12 @@ def inputs_from_ledger(ledger: EvidenceLedger, start: datetime, end: datetime) -
     cyc = ledger.worst("cyclone_cone_hours", start, end, higher_is_worse=False)
     lit_proof = ledger.series("lightning_warnings_in_force", start, end)
     lit = ledger.worst("lightning_warning_distance_km", start, end, higher_is_worse=False)
+    # Observed strikes, if a strike feed is ever wired in. The engine switches to them only
+    # when real observations exist — never because a key is configured, which would otherwise
+    # silently disable the official-warning rule below.
+    strikes = ledger.worst("lightning_distance_km", start, end, higher_is_worse=False)
+    if strikes:
+        ev["lightning"] = [strikes.id]
     if cyc or cyc_proof:
         ev["cyclone"] = [(cyc or cyc_proof[-1]).id]
     if lit or lit_proof:
@@ -116,7 +120,8 @@ def inputs_from_ledger(ledger: EvidenceLedger, start: datetime, end: datetime) -
         visibility_km=vis.value if vis else None,
         cape_jkg=cape.value if cape else None,
         weather_code=int(code_obs.value) if code_obs else None,
-        lightning_data_available=imd.available(),  # a STRIKE feed: still none (IMD key)
+        lightning_km=strikes.value if strikes else None,
+        lightning_data_available=strikes is not None,
         cyclone_data_available=bool(cyc_proof) or cyc is not None,
         evidence=ev,
     )

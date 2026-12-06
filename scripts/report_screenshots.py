@@ -10,6 +10,7 @@ Writes docs/report/figures/screen_*.png.
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -17,7 +18,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "report" / "figures"
-URL = "http://localhost:5173"
+URL = os.environ.get("WEB_URL", "http://localhost:5173")  # Vite moves port when 5173 is taken
 
 SHOTS = [
     ("screen_kochi_safety", "Is it safe to go out from Kochi tomorrow morning?"),

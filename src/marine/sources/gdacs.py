@@ -4,9 +4,9 @@ No key. Verified 2026-11-04 (docs/data-sources.md, BUILD_LOG Step 40). For every
 every active storm GDACS publishes GeoJSON: the forecast cone of uncertainty, the area of
 >= 60 km/h winds (whole swath and per forecast time), and the track positions.
 
-This is the interim cyclone feed while the IMD API key is unavailable. The storm data GDACS
-carries for the north Indian Ocean comes from JTWC (US Navy), NOT from IMD, which is the
-official centre for this basin — every observation says so.
+This is the project's cyclone source. The storm data GDACS carries for the north Indian Ocean
+comes from JTWC (US Navy), NOT from IMD, which is the official centre for this basin — every
+observation says so.
 
 Two rules that differ from the other sources:
 - A cyclone answer may never come from the frozen snapshot or from a cache older than

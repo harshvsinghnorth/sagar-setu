@@ -535,7 +535,7 @@ add(P("**Future work :**", { after: 60 }));
 add(bullets([
   "Review of the Tamil, Hindi and Malayalam answer wording by native speakers.",
   "Calibration of the thresholds against INCOIS's small-vessel criteria, and per-beam advisories, if the criteria are published.",
-  "Official IMD cyclone tracks and lightning-strike data, if API access is granted.",
+  "Observed lightning-strike locations and official IMD cyclone tracks, if access to those feeds is granted, to complement the warning-based check.",
   "Evaluation against buoy observations, and over a full year covering both monsoons.",
   "Voice input, and alerts pushed to fishermen at sea.",
 ]));

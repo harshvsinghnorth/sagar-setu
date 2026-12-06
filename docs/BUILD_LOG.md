@@ -1506,3 +1506,32 @@ question shows the Palk Bay boundary and the crossing point for the first time. 
 *Note:* `scripts/report_toc_pages.ps1` left Word holding the report file open, so the last
 caption fix could not be written. The fix is in `scripts/build_report.js`; rebuild it once
 Word is closed.
+
+### Step 44 · Lightning: say what we check, not what we lack (2026-12-06)
+
+Every answer carried "not checked: lightning strike locations". That read as a hole in the
+project when it is not one: lightning **is** checked, against official warnings, which is this
+project's lightning source. The line implied the opposite.
+
+- The unconditional `lightning_strikes` gap is gone from `tools/hazards.py`. A real failure —
+  SACHET unreachable — is still recorded as `lightning_warnings` and still reported loudly.
+  The distinction now held: a **runtime failure** is reported in the answer; a **property of
+  the source** (warnings are district-level forecasts, not observed strikes) belongs in
+  `docs/data-sources.md` and the report, not on every reply.
+- **Latent bug fixed.** `inputs_from_ledger` set `lightning_data_available=imd.available()`,
+  i.e. from whether a key sits in `.env`. With a key present the engine took the "real strike
+  feed" branch, found nothing (nothing ever calls `imd.fetch_lightning`), and reported
+  lightning as *missing* — so adding the key would have silently switched off the official-
+  warning rule and the thunderstorm proxy, making lightning safety worse. It now switches on
+  the presence of actual `lightning_distance_km` observations, so a strike feed is used when
+  one exists and never before. A test pins this.
+- `marine.sources.imd` is now referenced by no code at all. The module is left in place as the
+  record of the verified 401, and can be deleted whenever.
+- Wording: GDACS is described as the project's cyclone source rather than "interim while the
+  IMD key is unavailable"; the demo script and the report's future-work line say the same.
+- Report screenshots regenerated: they now read "0 missing".
+
+Verified live: SACHET answered in 19 ms with one warning in force (Jammu & Kashmir SDMA). A
+Kochi safety question grades all seven parameters with lightning as
+`proxy/GO — no official lightning warning near this area for the window` and no gaps at all.
+Tests 223 → 224.

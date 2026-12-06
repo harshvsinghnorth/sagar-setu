@@ -225,8 +225,26 @@ async def test_lightning_warning_reaches_the_verdict_through_the_ledger(murasu_m
     v = assess_sailing_risk(ctx, RiskQuery(lat=KAKINADA[0], lon=KAKINADA[1], start=s, end=e))
     lit = next(p for p in v.parameters if p.parameter == "lightning")
     assert lit.level == Level.NO_GO and lit.evidence
-    # Strike locations are still not available, and the answer must keep saying so.
-    assert any(m.variable == "lightning_strikes" for m in ctx.ledger.missing)
+    # Lightning WAS checked, so no gap is recorded: official warnings are this project's
+    # lightning source, and listing "no strike locations" implied it had not been checked.
+    assert not ctx.ledger.missing
+
+
+async def test_a_configured_imd_key_cannot_disable_the_official_warning_rule(
+    murasu_morning, monkeypatch
+):
+    """The engine switches to observed strikes only when strike observations exist. Branching
+    on `settings.imd_api_key` instead would skip the warning rule and report lightning as
+    missing — a key in .env would quietly make lightning safety worse."""
+    from marine.config import settings
+
+    monkeypatch.setattr(settings, "imd_api_key", "pretend-key")
+    ctx = ToolContext()
+    s, e = datetime(2026, 11, 4, 8, tzinfo=IST), datetime(2026, 11, 4, 10, tzinfo=IST)
+    await check_hazards(ctx, HazardQuery(lat=KAKINADA[0], lon=KAKINADA[1], start=s, end=e))
+    v = assess_sailing_risk(ctx, RiskQuery(lat=KAKINADA[0], lon=KAKINADA[1], start=s, end=e))
+    lit = next(p for p in v.parameters if p.parameter == "lightning")
+    assert lit.status == "evaluated" and lit.level == Level.NO_GO
 
 
 async def test_a_feed_that_fails_is_never_read_as_no_threat(monkeypatch):

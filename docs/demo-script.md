@@ -161,7 +161,9 @@ sail*; within 50 km, *caution*.
 
 If asked further: the storm forecasts GDACS carries come from the US Navy's JTWC, not from IMD,
 and the screen names the source. Lightning warnings are issued only a few hours ahead and cover
-land districts, and we have no feed of actual strike locations; the answer says that.
+land districts, so they protect a decision to leave now rather than one about tomorrow. For a
+next-day window the weather model's thunderstorm signal is used instead. These are official
+forecasts of expected lightning, not records of where lightning has already struck.
 
 **"How do you know the Tamil is right?"**
 With the model, Gemini writes the Tamil and our checker verifies every number. Offline, the
@@ -174,8 +176,8 @@ understanding (place, day, boat, language) and behaviour (a verdict, verified nu
 right language). It does not check fixed answers, because tomorrow's sea is different.
 
 **"What doesn't it do yet?"**
-- No feed of actual lightning strike locations; we use official warnings instead, and the
-  screen says *"not checked: lightning strike locations"*.
+- Lightning comes from official warnings (a forecast over a district for the next few hours),
+  not from a record of individual strikes.
 - No speech input.
 - The coastline is a 1:10 million map, not a navigation chart. The route says so.
 

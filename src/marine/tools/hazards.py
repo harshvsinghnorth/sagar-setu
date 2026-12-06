@@ -39,10 +39,6 @@ log = logging.getLogger(__name__)
 # this cannot be covered by any warning issued so far.
 NOWCAST_HORIZON = timedelta(hours=3)
 REPORT_WITHIN_KM = 100.0  # a warning farther than this is not worth a line in the answer
-STRIKES_GAP = (
-    "no strike-location feed is available; official lightning warnings and the weather-model "
-    "thunderstorm signal were used instead"
-)
 
 
 class HazardQuery(BaseModel):
@@ -271,8 +267,12 @@ async def _lightning(ctx: ToolContext, q: HazardQuery, res: HazardResult) -> Non
             "lightning check: no official lightning or thunderstorm warning within "
             f"{LIGHTNING_WARNING_CAUTION_KM:g} km of this point for the window"
         )
+    # No gap is recorded here. Lightning WAS checked — against official warnings, which is
+    # this project's lightning source. That those warnings are forecasts over a district
+    # rather than observed strikes is a documented property of the source (docs/data-sources.md),
+    # not a failure of this request; listing it on every answer wrongly implied lightning had
+    # not been checked at all. A real failure — the feed unreachable — is recorded above.
     res.lightning_checked = True
-    ctx.ledger.add_missing("lightning_strikes", STRIKES_GAP, ["imd"])
     res.observations += ctx.ledger.extend(out)
 
 
