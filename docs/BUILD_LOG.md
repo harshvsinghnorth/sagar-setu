@@ -1558,3 +1558,22 @@ Two things it records that were not written down anywhere before:
 Trace recorded: safety question 1 318 ms end to end deterministic (planner 44 ms, fan-out
 793 ms, engine 0.086 ms, template 1 ms), 133 observations, 0 missing, all 7 parameters graded
 GO. Route question 311 ms warm, A* search 114 ms over a ~2 km grid, 145 observations.
+
+### Step 46 · Markdown → PDF with no paid tool (2026-12-06)
+
+`scripts/md_to_pdf.py`: renders any markdown file to a real PDF — selectable text, A4, page
+numbers — by driving the Microsoft Edge that ships with Windows headless through Playwright
+and calling its print function. No LaTeX, no Word, no paid converter, and nothing to install
+beyond what the screenshot script already uses.
+
+    uv run --with playwright --with markdown python scripts/md_to_pdf.py docs/VIVA_WALKTHROUGH.md
+
+Print CSS tuned for paper: table headers repeat across page breaks, rows and code blocks are
+never split, and headings do not strand at the foot of a page. Code is set at 7.4 pt so the
+widest block in the walkthrough — the 103-character module map — stays on one line at A4
+width rather than wrapping.
+
+Also fixed two lists in `VIVA_WALKTHROUGH.md` that lacked the blank line python-markdown
+needs before a list, so they had been rendering as one run-on paragraph.
+
+Output: `docs/VIVA_WALKTHROUGH.pdf`, 14 pages.

@@ -117,6 +117,7 @@ A fresh `ToolContext` is created **per request** — that object holds this ques
 `src/marine/agents/planner.py` → `make_plan()`.
 
 It tries `fast_plan()` first: the question is Latin script, so
+
 - `KEYWORDS[Intent.SAFETY]` matches "safe" → `intent = safety`
 - `_find_location()` tries every 1–3 word span against the resolver and keeps the **best**
   match, not the first — so "kochi" wins over a weak fuzzy hit earlier in the sentence
@@ -544,6 +545,7 @@ that numbers were verified, that the reply came back in the right language. It d
 fixed answer text, because tomorrow's sea is different.
 
 **"What does it not do yet?"** *(only if asked — see below)*
+
 - Lightning is official warnings, a district-level forecast for the next few hours, not a
   record of individual strike locations.
 - No speech input. The accessibility argument is real, but Tamil ASR over engine noise fails,
