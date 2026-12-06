@@ -1577,3 +1577,22 @@ Also fixed two lists in `VIVA_WALKTHROUGH.md` that lacked the blank line python-
 needs before a list, so they had been rendering as one run-on paragraph.
 
 Output: `docs/VIVA_WALKTHROUGH.pdf`, 14 pages.
+
+### Step 47 · Four-way split of the presentation (2026-12-06)
+
+`docs/TEAM_SPLIT.md` (+ PDF). The project divided among four people by **layer**, not by file
+count, so each person owns a slice they can defend end to end without handing off mid-answer:
+
+- **A · Data & Evidence** — `sources/`, `net.py`, `ledger.py`, `api.py`, the snapshot.
+- **B · Safety & Hazards** — `risk/`, `geo/hazards.py`, the GDACS and SACHET feeds, `eval/`.
+  B owns the hazard feeds *and* the rules that read them, so the "how do you do cyclones
+  without IMD" question has exactly one owner.
+- **C · Geospatial & Routing** — all of `geo/`, the spatial and route tools, `MapView.tsx`.
+- **D · Agents & Language** — `agents/`, `graph.py`, the question bank, the interface.
+
+Each section carries a one-sentence pitch, the files, a killer fact, the demo slots, and the
+three questions that person must answer cold. Plus a minute-by-minute running order and a
+what-to-say-if-it-breaks table keyed to who speaks.
+
+Test counts land at 23 / 54 / 32 / 48. Left uneven and flagged in the document rather than
+massaged: A's layer is network I/O, exercised through the tools rather than directly.
