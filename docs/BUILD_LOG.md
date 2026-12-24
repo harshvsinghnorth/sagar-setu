@@ -1596,3 +1596,82 @@ what-to-say-if-it-breaks table keyed to who speaks.
 
 Test counts land at 23 / 54 / 32 / 48. Left uneven and flagged in the document rather than
 massaged: A's layer is network I/O, exercised through the tools rather than directly.
+
+### Step 48 · Semester 2: ways around the data we will not be given (2026-12-25)
+
+Assumption from here on: INCOIS criteria, IMD feeds and INCOIS/NIOT buoy data will not be
+granted. Each open alternative below was called, not just read about.
+
+**Buoys → satellite altimeters. Works.** Copernicus `WAVE_GLO_PHY_SWH_L3_NRT_014_001`, on the
+free account from Step 15: measured wave height from about ten satellites, current to the same
+day. Pilot over 1 Jun–31 Aug and 1 Oct–20 Dec 2026, passes within 75 km of the five harbours,
+against the Open-Meteo forecast issued the day before (pilot file since replaced by Step 49's; one row
+per pass; `hs` measured, `d0`–`d3` forecast at 0–3 days' lead):
+
+- 515 passes. Day-ahead mean error 0.14 m, bias −0.03 m.
+- Seas measured ≥ 2.5 m: 39 of 49 forecast ≥ 2.5 m, 2 false alarms. The 10 misses were all
+  forecast in the CAUTION band, none GO. Those 49 passes are 39 distinct harbour-days.
+- A 2.4 m cut-off would have caught 47 of 49 with 9 false alarms. Chosen on the same data, so
+  a lead to test on another year, not a result.
+- *Limits:* waves only, any hour, offshore (nearest pass 6 km), so not comparable one-to-one
+  with the 93.9 % in `evaluation.md`. The wave model probably assimilates these altimeters, so
+  lead 0 is not independent; a day-ahead forecast is issued before the pass it is scored on.
+- Oct–Dec had only 2 passes ≥ 2.5 m, both Paradip. September and the rest of the year not run.
+
+**Buoys, direct route: closed.** INCOIS lists its wave-rider data as view only, no download, and
+the QC paper (doi 10.1007/s10236-026-01772-0) says on request. NDBC carries only tsunami buoys
+here. The open IMOS altimeter archive (S3, no login) also exists as a historical back-up.
+
+**Limits → FAO/ILO/IMO.** *Safety Recommendations for Decked Fishing Vessels of Less than 12
+metres and Undecked Fishing Vessels* (fao.org/4/i3108e), design categories: B up to 4 m and
+Beaufort 8 (19 m/s); C up to 2 m and Beaufort 6 (12 m/s); D up to 0.30 m and Beaufort 4 (7 m/s).
+*Finding:* our traditional DO NOT SAIL limit (2.5 m, 27 kt) is looser than category C (2 m,
+about 23 kt). Which category a given boat falls in is not settled. Not changed yet.
+The SVAS formula was not obtained: publisher returns 403 to automated reading. A "3.0 / 3.5 m
+INCOIS alert" figure seen in a search summary was not found in any document read; not used.
+
+**Crossing seas.** Copernicus `GLOBAL_ANALYSISFORECAST_WAV_001_027` returned wind-sea and swell
+height and direction at all five harbours. Enough to compute it; no sourced cut-off yet.
+
+**Lightning.** No free strike feed found. Airport METARs (aviationweather.gov, no key) answered
+for all 11 coastal airports tried and report observed thunder, wind and visibility. IEM archive,
+Jun–Nov 2026, 183 days: thunder on 36 days at Kochi, 59 at Chennai, 76 at Bhubaneswar.
+*Discarded test:* day-ahead thunder codes scored 0 hits because the previous-runs archive never
+returned a code ≥ 95 at day 1. That is a gap in the archive, not a measure of skill.
+
+**Cyclones.** IBTrACS (NOAA, open) carries IMD's own positions and winds: 37 systems 2023–25, 14
+of them named storms. The 2026 storms have no IMD columns yet, so it is for evaluation only;
+GDACS stays the live source. Whether GDACS keeps old forecasts for all 14 is unchecked.
+
+**Ruled out: scraping IMD.** Its public pages do expose fishermen's warnings, a cyclone track file
+and a lightning layer, but the RSMC copyright policy forbids reproduction without permission.
+To check: the same question for the INCOIS PFZ pages.
+
+**Noticed:** `data/eval/verdict_log.jsonl` has 5 entries, all from 22 September. The prospective
+daily log was never scheduled.
+
+### Step 49 · Satellite check built and run over 13 months (2026-12-25)
+
+- `src/marine/eval/satellite.py`: groups 1 Hz samples into passes, drops tandem satellites,
+  reads the forecast at each pass's own place and time, scores with `backtest.score` and the
+  engine's own wave band. `scripts/satellite_eval.py` writes `docs/evaluation-satellite.md`;
+  it re-scores offline from `data/eval/satellite_passes.csv`, and `--fetch` downloads again
+  (about 5 minutes, paced under Open-Meteo's free limit). 12 new tests, no network.
+- Window: 20 Nov 2025 → 19 Dec 2026. Open-Meteo's archive of past forecasts starts there, so
+  there is one south-west monsoon in it and an earlier one cannot be added.
+
+**Result, one day ahead: 1376 passes, mean error 0.14 m.** Seas ≥ 2.5 m: 45 of 61 forecast as
+such (73.8 %, 95 % interval 55.6–87.3 %), 4 false alarms. All 16 misses were in the CAUTION
+band, none GO; 15 of them within 0.2 m of the limit. 51 of 260 CAUTION seas were forecast GO.
+This replaces the pilot's 39 of 49.
+
+- *Weak spots:* Paradip caught 6 of 12, Chennai 0 of 3. Small counts.
+- *Looked wrong, was not:* the 1-day forecast catches fewer dangerous seas than the 2-day one.
+  It is the more accurate (0.17 against 0.20 m in rough seas) but runs 0.07 m low there; the
+  2-day forecast catches more by overshooting, with 16 false alarms against 4.
+- *The 2.4 m idea from Step 48 is not adopted.* On months not used to find it, it caught 2 of 6
+  instead of 1 of 6: too few cases to decide. Engine unchanged.
+- *Fixed:* a satellite whose track never crosses a harbour returns an empty table with no
+  columns, which was being reported as a failed read. All 7 such reads were re-run: empty.
+- *Guarded:* a timestamp with no zone is read as UTC; Python would otherwise use the laptop's
+  zone and shift every comparison by 5½ hours.

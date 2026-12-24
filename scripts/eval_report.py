@@ -184,6 +184,7 @@ def main() -> None:
         "- These numbers are forecast-versus-analysis. Against buoy observations they would be lower, "
         "and the gap is the forecast model's own error near the coast, which is published by ECMWF and "
         "Copernicus for their wave products.",
+        "- For the wave forecast against independent satellite measurements, see [evaluation-satellite.md](evaluation-satellite.md).",
         "- The thresholds are still the provisional starting values. If INCOIS's published criteria "
         "differ, the base rates change and this report is regenerated with one command.",
         "- Lightning and cyclone parameters are absent from both prediction and truth (no IMD feed), so "

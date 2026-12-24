@@ -1,0 +1,274 @@
+{
+ "from": "2025-11-20",
+ "to": "2026-12-20",
+ "failed_reads": [],
+ "truth": "satellite altimeter wave height, Copernicus WAVE_GLO_PHY_SWH_L3_NRT_014_001",
+ "radius_km": 75.0,
+ "passes": 1376,
+ "by_lead_days": {
+  "0": {
+   "cases": 1376,
+   "three_class_agreement": 0.951,
+   "no_go_event": {
+    "n": 1376,
+    "hits": 55,
+    "misses": 6,
+    "false_alarms": 6,
+    "correct_negatives": 1309,
+    "hit_rate_pod": 0.902,
+    "false_alarm_ratio": 0.098,
+    "critical_success_index": 0.821,
+    "accuracy": 0.991,
+    "event_base_rate": 0.044
+   },
+   "caution_or_worse_event": {
+    "n": 1376,
+    "hits": 303,
+    "misses": 18,
+    "false_alarms": 37,
+    "correct_negatives": 1018,
+    "hit_rate_pod": 0.944,
+    "false_alarm_ratio": 0.109,
+    "critical_success_index": 0.846,
+    "accuracy": 0.96,
+    "event_base_rate": 0.233
+   },
+   "hs_mae_m": 0.097,
+   "hs_rmse_m": 0.13,
+   "hs_bias_m": 0.031,
+   "confusion_truth_rows_forecast_cols": {
+    "GO": {
+     "GO": 1018,
+     "CAUTION": 37,
+     "NO_GO": 0
+    },
+    "CAUTION": {
+     "GO": 18,
+     "CAUTION": 236,
+     "NO_GO": 6
+    },
+    "NO_GO": {
+     "GO": 0,
+     "CAUTION": 6,
+     "NO_GO": 55
+    }
+   }
+  },
+  "1": {
+   "cases": 1376,
+   "three_class_agreement": 0.912,
+   "no_go_event": {
+    "n": 1376,
+    "hits": 45,
+    "misses": 16,
+    "false_alarms": 4,
+    "correct_negatives": 1311,
+    "hit_rate_pod": 0.738,
+    "false_alarm_ratio": 0.082,
+    "critical_success_index": 0.692,
+    "accuracy": 0.985,
+    "event_base_rate": 0.044
+   },
+   "caution_or_worse_event": {
+    "n": 1376,
+    "hits": 270,
+    "misses": 51,
+    "false_alarms": 50,
+    "correct_negatives": 1005,
+    "hit_rate_pod": 0.841,
+    "false_alarm_ratio": 0.156,
+    "critical_success_index": 0.728,
+    "accuracy": 0.927,
+    "event_base_rate": 0.233
+   },
+   "hs_mae_m": 0.135,
+   "hs_rmse_m": 0.176,
+   "hs_bias_m": -0.024,
+   "confusion_truth_rows_forecast_cols": {
+    "GO": {
+     "GO": 1005,
+     "CAUTION": 50,
+     "NO_GO": 0
+    },
+    "CAUTION": {
+     "GO": 51,
+     "CAUTION": 205,
+     "NO_GO": 4
+    },
+    "NO_GO": {
+     "GO": 0,
+     "CAUTION": 16,
+     "NO_GO": 45
+    }
+   }
+  },
+  "2": {
+   "cases": 1376,
+   "three_class_agreement": 0.916,
+   "no_go_event": {
+    "n": 1376,
+    "hits": 52,
+    "misses": 9,
+    "false_alarms": 16,
+    "correct_negatives": 1299,
+    "hit_rate_pod": 0.852,
+    "false_alarm_ratio": 0.235,
+    "critical_success_index": 0.675,
+    "accuracy": 0.982,
+    "event_base_rate": 0.044
+   },
+   "caution_or_worse_event": {
+    "n": 1376,
+    "hits": 274,
+    "misses": 47,
+    "false_alarms": 44,
+    "correct_negatives": 1011,
+    "hit_rate_pod": 0.854,
+    "false_alarm_ratio": 0.138,
+    "critical_success_index": 0.751,
+    "accuracy": 0.934,
+    "event_base_rate": 0.233
+   },
+   "hs_mae_m": 0.148,
+   "hs_rmse_m": 0.194,
+   "hs_bias_m": -0.023,
+   "confusion_truth_rows_forecast_cols": {
+    "GO": {
+     "GO": 1011,
+     "CAUTION": 44,
+     "NO_GO": 0
+    },
+    "CAUTION": {
+     "GO": 47,
+     "CAUTION": 197,
+     "NO_GO": 16
+    },
+    "NO_GO": {
+     "GO": 0,
+     "CAUTION": 9,
+     "NO_GO": 52
+    }
+   }
+  },
+  "3": {
+   "cases": 1376,
+   "three_class_agreement": 0.901,
+   "no_go_event": {
+    "n": 1376,
+    "hits": 49,
+    "misses": 12,
+    "false_alarms": 20,
+    "correct_negatives": 1295,
+    "hit_rate_pod": 0.803,
+    "false_alarm_ratio": 0.29,
+    "critical_success_index": 0.605,
+    "accuracy": 0.977,
+    "event_base_rate": 0.044
+   },
+   "caution_or_worse_event": {
+    "n": 1376,
+    "hits": 272,
+    "misses": 49,
+    "false_alarms": 55,
+    "correct_negatives": 1000,
+    "hit_rate_pod": 0.847,
+    "false_alarm_ratio": 0.168,
+    "critical_success_index": 0.723,
+    "accuracy": 0.924,
+    "event_base_rate": 0.233
+   },
+   "hs_mae_m": 0.163,
+   "hs_rmse_m": 0.214,
+   "hs_bias_m": -0.019,
+   "confusion_truth_rows_forecast_cols": {
+    "GO": {
+     "GO": 1000,
+     "CAUTION": 55,
+     "NO_GO": 0
+    },
+    "CAUTION": {
+     "GO": 49,
+     "CAUTION": 191,
+     "NO_GO": 20
+    },
+    "NO_GO": {
+     "GO": 0,
+     "CAUTION": 12,
+     "NO_GO": 49
+    }
+   }
+  }
+ },
+ "day_ahead_hit_rate_95_interval": [
+  0.556,
+  0.873
+ ],
+ "harbour_days_at_or_above_limit": 48,
+ "earlier_warning_trial": {
+  "explored": {
+   "2.5": {
+    "n": 560,
+    "hits": 44,
+    "misses": 11,
+    "false_alarms": 3,
+    "correct_negatives": 502,
+    "hit_rate_pod": 0.8,
+    "false_alarm_ratio": 0.064,
+    "critical_success_index": 0.759,
+    "accuracy": 0.975,
+    "event_base_rate": 0.098
+   },
+   "2.4": {
+    "n": 560,
+    "hits": 52,
+    "misses": 3,
+    "false_alarms": 10,
+    "correct_negatives": 495,
+    "hit_rate_pod": 0.945,
+    "false_alarm_ratio": 0.161,
+    "critical_success_index": 0.8,
+    "accuracy": 0.977,
+    "event_base_rate": 0.098
+   }
+  },
+  "unseen": {
+   "2.5": {
+    "n": 816,
+    "hits": 1,
+    "misses": 5,
+    "false_alarms": 1,
+    "correct_negatives": 809,
+    "hit_rate_pod": 0.167,
+    "false_alarm_ratio": 0.5,
+    "critical_success_index": 0.143,
+    "accuracy": 0.993,
+    "event_base_rate": 0.007
+   },
+   "2.4": {
+    "n": 816,
+    "hits": 2,
+    "misses": 4,
+    "false_alarms": 2,
+    "correct_negatives": 808,
+    "hit_rate_pod": 0.333,
+    "false_alarm_ratio": 0.5,
+    "critical_success_index": 0.25,
+    "accuracy": 0.993,
+    "event_base_rate": 0.007
+   }
+  }
+ },
+ "passes_by_satellite": {
+  "al": 106,
+  "s3b": 137,
+  "s3a": 185,
+  "swon": 157,
+  "cfo": 136,
+  "j3": 157,
+  "h2b": 210,
+  "c2": 161,
+  "s6a": 67,
+  "h2c": 58,
+  "s6b": 2
+ }
+}

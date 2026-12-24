@@ -73,6 +73,7 @@ _Not started. `scripts/daily_log.py --log` each evening and `--verify` each afte
 - The day-ahead do-not-sail verdict warned rough mornings with a high hit rate and a low false-alarm ratio; the misses were graded CAUTION, never GO. That is the behaviour the worst-of rule is designed to produce.
 - Skill falls with lead time, mostly through false alarms — a three-day-ahead warning wastes more days. The interface should therefore present the day-ahead verdict as the decision and longer leads as outlook.
 - These numbers are forecast-versus-analysis. Against buoy observations they would be lower, and the gap is the forecast model's own error near the coast, which is published by ECMWF and Copernicus for their wave products.
+- For the wave forecast against independent satellite measurements, see [evaluation-satellite.md](evaluation-satellite.md).
 - The thresholds are still the provisional starting values. If INCOIS's published criteria differ, the base rates change and this report is regenerated with one command.
 - Lightning and cyclone parameters are absent from both prediction and truth (no IMD feed), so this evaluation says nothing about them.
 
