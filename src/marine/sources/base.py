@@ -186,7 +186,7 @@ def snapshot_lookup(
 # -- the chain -----------------------------------------------------------------------------
 
 
-_inflight: dict[str, asyncio.Future] = {}
+_inflight: dict[str, asyncio.Task] = {}
 
 
 async def try_live(url: str, ttl: timedelta, timeout_s: float | None = None) -> FetchOutcome | str:
@@ -197,16 +197,17 @@ async def try_live(url: str, ttl: timedelta, timeout_s: float | None = None) -> 
     cached = cache_read(url)
     if cached and now - cached[1] <= ttl:
         return FetchOutcome(cached[0], "cache", cached[1], 0, None)
-    if url in _inflight:
-        return await _inflight[url]
-    fut: asyncio.Future = asyncio.get_running_loop().create_future()
-    _inflight[url] = fut
-    try:
-        result = await _network(url, now, timeout_s)
-        fut.set_result(result)
-        return result
-    finally:
-        _inflight.pop(url, None)
+    task = _inflight.get(url)
+    if task is None or task.get_loop() is not asyncio.get_running_loop():
+        task = _inflight[url] = asyncio.create_task(_network(url, now, timeout_s))
+
+        def forget(done: asyncio.Task) -> None:
+            if _inflight.get(url) is done:
+                del _inflight[url]
+
+        task.add_done_callback(forget)
+    # The fetch belongs to nobody: an asker who closes the page must not cancel it for the others.
+    return await asyncio.shield(task)
 
 
 async def _network(url: str, now: datetime, timeout_s: float | None = None) -> FetchOutcome | str:
@@ -231,6 +232,35 @@ async def _network(url: str, now: datetime, timeout_s: float | None = None) -> F
     return error
 
 
+# The cache holds the forecast for the exact place, the snapshot one from up to 25 km away, so the
+# cache goes first, unless the snapshot is newer by at least this much. Our own choice.
+SNAPSHOT_NEWER_BY = timedelta(days=1)
+
+
+def fallbacks(
+    url: str,
+    error: str,
+    snapshot_key: str | None,
+    lat: float | None,
+    lon: float | None,
+    max_km: float = SNAPSHOT_MAX_KM,
+) -> list[FetchOutcome]:
+    """The saved copies that could answer without a network, best first."""
+    out: list[FetchOutcome] = []
+    cached = cache_read(url)
+    if cached:
+        age_h = (datetime.now(UTC) - cached[1]).total_seconds() / 3600
+        note = f"network failed ({error}); serving cached data {age_h:.1f} h old"
+        out.append(FetchOutcome(cached[0], "stale_cache", cached[1], 0, note))
+    snap = snapshot_lookup(snapshot_key, lat, lon, max_km) if snapshot_key else None
+    if snap:
+        payload, fetched_at, note = snap
+        out.append(FetchOutcome(payload, "snapshot", fetched_at, 0, f"{note} ({error})"))
+        if cached and fetched_at - cached[1] >= SNAPSHOT_NEWER_BY:
+            out.reverse()
+    return out
+
+
 def try_fallback(
     url: str,
     error: str,
@@ -239,24 +269,8 @@ def try_fallback(
     lon: float | None,
     max_km: float = SNAPSHOT_MAX_KM,
 ) -> FetchOutcome | None:
-    """Stale cache of any age, else the frozen snapshot. None if neither exists."""
-    now = datetime.now(UTC)
-    cached = cache_read(url)
-    if cached:
-        age_h = (now - cached[1]).total_seconds() / 3600
-        return FetchOutcome(
-            cached[0],
-            "stale_cache",
-            cached[1],
-            0,
-            f"network failed ({error}); serving cached data {age_h:.1f} h old",
-        )
-    if snapshot_key:
-        snap = snapshot_lookup(snapshot_key, lat, lon, max_km)
-        if snap:
-            payload, fetched_at, note = snap
-            return FetchOutcome(payload, "snapshot", fetched_at, 0, f"{note} ({error})")
-    return None
+    """The best saved copy, or None if there is none."""
+    return next(iter(fallbacks(url, error, snapshot_key, lat, lon, max_km)), None)
 
 
 class JsonSource(ABC):
@@ -301,14 +315,18 @@ class JsonSource(ABC):
         (e.g. same hours on the snapshot's last day). Default: no shifting."""
         return None
 
+    def covers(self, obs: list[Observation], q: PointQuery) -> bool:  # noqa: ARG002
+        """Do these readings, from a saved copy, answer for the whole of `q`?"""
+        return bool(obs)
+
     def fetch_fallback(self, q: PointQuery, error: str) -> list[Observation] | None:
-        out = try_fallback(
-            self.url(q), error, self.snapshot_key, q.lat, q.lon, self.snapshot_max_km
-        )
-        if out is None:
-            return None
-        obs = self.parse(out.payload, q)
-        if not obs:
+        saved = fallbacks(self.url(q), error, self.snapshot_key, q.lat, q.lon, self.snapshot_max_km)
+        for out in saved:
+            obs = self.parse(out.payload, q)
+            if self.covers(obs, q):
+                return self._stamp(obs, out)
+        obs = []
+        for out in saved:
             shifted = self.shift_window(out.payload, q)
             if shifted is not None:
                 obs = self.parse(out.payload, shifted)
@@ -317,7 +335,8 @@ class JsonSource(ABC):
                         f"{out.note}; requested window not covered, showing "
                         f"{shifted.start:%Y-%m-%d %H:%M}–{shifted.end:%H:%M} UTC instead"
                     )
-        return self._stamp(obs, out)
+                    return self._stamp(obs, out)
+        return [] if saved else None
 
     async def fetch(self, q: PointQuery) -> list[Observation]:
         """Single-source convenience: live, then this source's own fallback."""

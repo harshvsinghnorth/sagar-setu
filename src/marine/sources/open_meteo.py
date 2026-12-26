@@ -79,6 +79,13 @@ def _shift_window(payload: dict, q: PointQuery) -> PointQuery | None:
     return PointQuery(lat=q.lat, lon=q.lon, start=end - span, end=end)
 
 
+def _covers(obs: list[Observation], q: PointQuery) -> bool:
+    """A saved forecast that stops half-way through the trip would hide the other half."""
+    hour = timedelta(hours=1)
+    times = [o.valid_time for o in obs]
+    return bool(times) and min(times) <= q.start + hour and max(times) >= q.end - hour
+
+
 class OpenMeteoMarine(JsonSource):
     name = "open_meteo/marine"
     snapshot_key = "open_meteo_marine"
@@ -95,6 +102,7 @@ class OpenMeteoMarine(JsonSource):
         return _parse_hourly(payload, q, MARINE_VARS)
 
     shift_window = staticmethod(_shift_window)
+    covers = staticmethod(_covers)
 
 
 class OpenMeteoWeather(JsonSource):
@@ -115,3 +123,4 @@ class OpenMeteoWeather(JsonSource):
         return _parse_hourly(payload, q, WEATHER_VARS)
 
     shift_window = staticmethod(_shift_window)
+    covers = staticmethod(_covers)

@@ -183,6 +183,12 @@ Never having looked further out is not GO.
 do-not-sail, however benign the others look. Averaging across six parameters is how you
 write a system that sends someone out under a thunderhead because the waves were calm.
 
+**Storm fuel (CAPE)** only ever gives CAUTION. Trips between 03:00 and 12:00: from 1000 J/kg in an hour
+with at least 0.5 mm of rain. Other times: from 2000 J/kg. Measured, see BUILD_LOG Step 55.
+
+**Never answer for another town, day or zone than the one asked about.** Ask back instead: an unknown
+town, a day that has passed or lies beyond the forecast. Fishing zones older than 3 days are not used.
+
 Vessel class matters: keep three profiles (traditional < 12 m, motorised 12–20 m,
 mechanised > 20 m) with separate threshold tables. Ask for vessel length once at onboarding.
 

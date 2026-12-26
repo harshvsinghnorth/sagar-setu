@@ -27,6 +27,7 @@ from marine.ledger import Observation
 from marine.risk.thresholds import VesselClass
 from marine.sources.base import CONFIDENCE, FetchOutcome, PointQuery, try_fallback, try_live
 from marine.sources.open_meteo import KMH_TO_KT, OpenMeteoMarine, OpenMeteoWeather
+from marine.tools import windows
 from marine.tools.context import ToolContext
 
 GRID_STEP = 0.1  # degrees — about the Open-Meteo marine model's own spacing
@@ -94,12 +95,14 @@ def grid_nodes(south: float, west: float, north: float, east: float) -> list[tup
         step *= 1.5
 
 
-def _grid_url(base: str, nodes: list[tuple[float, float]], hourly: str, extra: str = "") -> str:
+def _grid_url(
+    base: str, nodes: list[tuple[float, float]], hourly: str, days: int = 3, extra: str = ""
+) -> str:
     lats = ",".join(f"{a:g}" for a, _ in nodes)
     lons = ",".join(f"{o:g}" for _, o in nodes)
     return (
         f"{base}?latitude={lats}&longitude={lons}&hourly={hourly}"
-        f"&forecast_days=3&timezone=UTC{extra}"
+        f"&forecast_days={days}&timezone=UTC{extra}"
     )
 
 
@@ -222,12 +225,15 @@ def _dist_to_path(lat: float, lon: float, path: list[tuple[float, float]]) -> fl
 async def plan_sea_route(ctx: ToolContext, q: RouteQuery) -> RouteSummary:
     start, goal = (q.lat, q.lon), (q.dest_lat, q.dest_lon)
     nodes = grid_nodes(*route_bbox(start, goal))
+    # Three days is enough for most questions; "on Thursday" may need more.
+    days = max(3, (q.end.astimezone(UTC).date() - windows.utcnow().date()).days + 1)
     m_out, w_out = await asyncio.gather(
         _fetch(
             _grid_url(
                 "https://marine-api.open-meteo.com/v1/marine",
                 nodes,
                 "wave_height,wave_period,wave_direction,ocean_current_velocity,ocean_current_direction",
+                days,
             )
         ),
         _fetch(
@@ -235,6 +241,7 @@ async def plan_sea_route(ctx: ToolContext, q: RouteQuery) -> RouteSummary:
                 "https://api.open-meteo.com/v1/forecast",
                 nodes,
                 "wind_speed_10m,wind_direction_10m",
+                days,
                 "&wind_speed_unit=kn&cell_selection=sea",
             )
         ),

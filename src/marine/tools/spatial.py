@@ -4,7 +4,7 @@ can cite "42 km SW" with provenance like any other number."""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from pydantic import BaseModel, Field
 
@@ -15,12 +15,15 @@ from marine.geo.boundaries import (
     position_status,
     predict_crossing,
 )
-from marine.geo.pfz import PfzHit, nearest_zones
+from marine.geo.pfz import PFZ_VALID_DAYS, PfzHit, nearest_zones
 from marine.ledger import Observation
 from marine.sources import incois_pfz
 from marine.sources.base import SourceUnavailable
+from marine.tools import windows
 from marine.tools.context import ToolContext
 from marine.tools.ocean import Point
+
+DEFAULT_SPEED_KT = 7.0  # a typical small-craft cruising speed when the asker gives none
 
 
 class PfzResult(BaseModel):
@@ -73,16 +76,40 @@ def _geo_obs(
     )
 
 
-async def get_pfz_advisory(ctx: ToolContext, p: Point, k: int = 3) -> PfzResult:
-    """Nearest INCOIS PFZ lines to the point with our computed bearing and distance."""
+async def get_pfz_advisory(
+    ctx: ToolContext, p: Point, k: int = 3, on: date | None = None
+) -> PfzResult:
+    """Nearest INCOIS PFZ lines to the point with our computed bearing and distance. `on` is the
+    day of the trip: a zone that will have lapsed by then is not offered."""
     try:
         adv = await incois_pfz.fetch_pfz()
     except SourceUnavailable as e:
         ctx.ledger.add_missing("pfz_distance_km", str(e), [incois_pfz.SOURCE_NAME])
         return PfzResult(advisory_date=None, zones=[], observations=[], note=str(e))
-    hits = nearest_zones(p.lat, p.lon, adv.zones, k=k)
-    valid = adv.valid_time()
     prov = adv.outcome.provenance
+    today = windows.utcnow().astimezone(windows.IST).date()
+    day = max(on or today, today)  # the day of the trip
+    fresh = [z for z in adv.zones if (day - z.advisory_date).days <= PFZ_VALID_DAYS]
+    if adv.zones and not fresh:
+        # On 2026-11-13 INCOIS served a 70-day-old advisory, and we drew a route to it.
+        note = (
+            f"the {'latest' if prov in ('live', 'cache') else 'saved'} INCOIS fishing-zone "
+            f"advisory is dated {adv.advisory_date}, "
+            f"{(today - adv.advisory_date).days} days ago, too old to go by"
+            if (today - adv.advisory_date).days > PFZ_VALID_DAYS
+            else f"the INCOIS fishing-zone advisory is dated {adv.advisory_date} and holds for "
+            f"about {PFZ_VALID_DAYS} days; ask again nearer the day"
+        )
+        ctx.ledger.add_missing("pfz_distance_km", note, [incois_pfz.SOURCE_NAME])
+        return PfzResult(
+            advisory_date=adv.advisory_date.isoformat(),
+            zones=[],
+            observations=[],
+            note=note,
+            source_status=prov,
+        )
+    hits = nearest_zones(p.lat, p.lon, fresh, k=k)
+    valid = adv.valid_time()
     conf = {"live": 1.0, "cache": 0.95, "stale_cache": 0.7, "snapshot": 0.5}[prov]
     obs: list[Observation] = []
     if not hits:

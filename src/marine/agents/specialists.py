@@ -20,6 +20,7 @@ from marine.geo.pfz import PfzHit
 from marine.ledger import Observation
 from marine.risk.rules import RiskVerdict
 from marine.tools import (
+    DEFAULT_SPEED_KT,
     HazardQuery,
     HeadingQuery,
     Point,
@@ -37,9 +38,7 @@ from marine.tools import (
     plan_sea_route,
     predict_boundary_crossing,
 )
-from marine.tools.windows import named_window
-
-DEFAULT_SPEED_KT = 7.0  # a typical small-craft cruising speed when the asker gives none
+from marine.tools.windows import IST
 
 
 class OceanFinding(BaseModel):
@@ -63,6 +62,7 @@ class GeoFinding(BaseModel):
     pfz: list[PfzHit] = Field(default_factory=list)
     pfz_note: str | None = None
     crossing: CrossingPrediction | None = None
+    crossing_assumed_kt: float | None = None  # the speed used when the asker gave none
     route: RouteSummary | None = None
     route_note: str | None = None  # why no route was attempted
     route_pfz_rank: int | None = None  # which zone in `pfz` the route goes to (1-based)
@@ -83,7 +83,7 @@ class AnalyticsFinding(BaseModel):
 
 
 def window_for(plan: Plan) -> tuple[datetime, datetime]:
-    return named_window(plan.day, plan.part)
+    return plan.window()
 
 
 async def ocean_weather(ctx: ToolContext, plan: Plan) -> OceanFinding:
@@ -152,25 +152,26 @@ async def geospatial(ctx: ToolContext, plan: Plan) -> GeoFinding:
     """PFZ bearing/distance, position vs IMBL/EEZ, predictive crossing if heading known."""
     assert plan.location is not None
     p = Point(lat=plan.location.lat, lon=plan.location.lon)
-    pfz = await get_pfz_advisory(ctx, p)
+    trip_day = window_for(plan)[0].astimezone(IST).date()
+    pfz = await get_pfz_advisory(ctx, p, on=trip_day)
     pos = check_position(ctx, p)
     f = GeoFinding(
         position=pos.status, pfz_date=pfz.advisory_date, pfz=pfz.zones, pfz_note=pfz.note
     )
-    if plan.heading_deg is not None and plan.speed_kt:
+    if plan.heading_deg is not None:
+        speed = DEFAULT_SPEED_KT if plan.speed_kt is None else plan.speed_kt
+        f.crossing_assumed_kt = speed if plan.speed_kt is None else None
         f.crossing = predict_boundary_crossing(
             ctx,
-            HeadingQuery(
-                lat=p.lat, lon=p.lon, heading_deg=plan.heading_deg, speed_kt=plan.speed_kt
-            ),
+            HeadingQuery(lat=p.lat, lon=p.lon, heading_deg=plan.heading_deg, speed_kt=speed),
         ).prediction
     # A fishing-zone question is answered with the way to get there, not only a bearing: the
     # same A* search runs for PFZ as for an explicit route question (the zone is the goal).
     if plan.intent in (Intent.ROUTE, Intent.PFZ):
         if not f.pfz:
-            # For a PFZ question `pfz_note` already says there is no advisory here.
+            # For a PFZ question `pfz_note` already says why there is none to go to.
             if plan.intent == Intent.ROUTE:
-                f.route_note = "no fishing-zone advisory near this harbour to route to"
+                f.route_note = "no current fishing-zone advisory near this harbour to route to"
         else:
             k = min(plan.pfz_index or 1, len(f.pfz))
             z = f.pfz[k - 1]

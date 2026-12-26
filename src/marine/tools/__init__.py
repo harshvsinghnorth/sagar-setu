@@ -28,6 +28,7 @@ from marine.tools.safety import (
     safety_briefing,
 )
 from marine.tools.spatial import (
+    DEFAULT_SPEED_KT,
     HeadingQuery,
     check_position,
     get_pfz_advisory,
@@ -56,6 +57,7 @@ TOOLS = {
 }
 
 __all__ = [
+    "DEFAULT_SPEED_KT",
     "TOOLS",
     "HazardQuery",
     "HazardResult",

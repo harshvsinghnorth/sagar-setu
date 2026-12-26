@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from marine.config import STATIC_DIR
 from marine.fixtures import HARBOURS, KNOWN_PORTS
+from marine.geo.geodesy import haversine_km
 
 
 class LocationQuery(BaseModel):
@@ -25,7 +26,7 @@ class ResolvedLocation(BaseModel):
     sector_id: str | None = None  # INCOIS PFZ sector, e.g. SEC005
     sector_name: str | None = None
     district: str | None = None
-    match: str  # "harbour" | "landing_centre" | "fuzzy"
+    match: str  # "harbour" | "landing_centre" | "fuzzy" | "device"
     score: float  # 1.0 exact
 
 
@@ -78,6 +79,54 @@ ALIASES: dict[str, str] = {
     "poompuhar": "poombuhar",
     "jafrabad": "jafarabad",
     "munambam": "munambamfh",
+    # Coastal towns with no landing centre of that name, or one the data spells another way: the
+    # nearest place in the data that fishing boats leave from. Each was checked against the town's
+    # own position (GeoNames, 2026-12-26); see tests/test_tools.py.
+    "thalassery": "tellicherry",
+    "vadakara": "badagara",
+    "mangaluru": "mangalore",
+    "udupi": "malpe",
+    "kundapura": "coondapoor gangoli",
+    "kumta": "kumta pt",
+    "murudeshwar": "mavalli",
+    "gokarna": "tadri",
+    "vasco": "santerem pt vasco",
+    "margao": "majorde",
+    "devgad": "anandwadi devgad",
+    "dapoli": "harneport",
+    "harnai": "harneport",
+    "shrivardhan": "srivardhan",
+    "versova": "varsova",
+    "palghar": "satpati",
+    "umbergaon": "umargam",
+    "navsari": "dandi",
+    "surat": "hazira",
+    "bharuch": "bhadbhut",
+    "bhavnagar": "bhavanagar new port",
+    "una": "nava bandar",
+    "jamnagar": "kalyan lt",
+    "tiruchendur": "amalinagar",
+    "adirampattinam": "eripurakkarai",
+    "nellore": "krishnapatnam",
+    "ongole": "allurukottapatnam",
+    "chirala": "vadarevu",
+    "bapatla": "suryalanka",
+    "narsapur": "narasapur pt",
+    "yanam": "bhairavapalem",
+    "bheemunipatnam": "bhimunipatnam",
+    "bheemili": "bhimunipatnam",
+    "srikakulam": "srikurmam",
+    "konark": "chandrabhaga",
+    "mandarmani": "shankarpur",
+    "haldia": "kakdwip",
+    "bakkhali": "frasergunje",
+    "mayabunder": "mayabunderproper",
+    "rangat": "rangat bay",
+    "hut bay": "machidera hutbay",
+    "campbell bay": "campbellbay",
+    "amini": "amini i",
+    "kadmat": "kadmath i",
+    "bitra": "bitra i",
 }
 
 
@@ -266,36 +315,67 @@ def candidates() -> list[Candidate]:
     return [c for c in out if c.kind != "harbour"] + [c for c in out if c.kind == "harbour"]
 
 
-def resolve_location(q: LocationQuery) -> ResolvedLocation | None:
-    key = _norm(q.name)
-    if not key:
-        return None
+# A misspelling this close is taken as meant ("neendakra"). A weaker resemblance is a different
+# place: at 0.7, Vadakara in Kerala became Vadarai in Maharashtra, 900 km away.
+FUZZY_MIN = 0.85
+SAME_PLACE_KM = 25.0  # places that share a word are one answer only if they are this close
+
+
+@lru_cache(maxsize=1)
+def _by_name() -> dict[str, Candidate]:
     cands = candidates()
     by_name = {_norm(c.name): c for c in cands}
     # A data name taken literally beats an alias applied to another data name: "quilon" must
     # find the landing centre called Quilon, not the one called "Kollam" that the alias maps.
     by_name.update({_plain(c.name): c for c in cands})
+    return by_name
+
+
+def _similarity(a: str, b: str) -> float:
+    # The first three letters must agree, or "Rameswaram" becomes "Kameshwaram".
+    return difflib.SequenceMatcher(None, a, b).ratio() if a[:3] == b[:3] else 0.0
+
+
+def _found(c: Candidate, match: str, score: float) -> ResolvedLocation:
+    return ResolvedLocation(**c.model_dump(exclude={"kind"}), match=match, score=score)
+
+
+def resolve_location(q: LocationQuery) -> ResolvedLocation | None:
+    """The place meant, or None. Never the nearest-sounding one: a verdict for the wrong town is
+    worse than asking which town was meant (`suggest_places`)."""
+    key = _norm(q.name)
+    if not key:
+        return None
+    by_name = _by_name()
     if key in by_name:
-        c = by_name[key]
-        return ResolvedLocation(**c.model_dump(exclude={"kind"}), match=c.kind, score=1.0)
-    # Fuzzy: close spellings ("Cochin" → no; "Kochi" yes; "Vypin" → "Vypeen").
-    names = list(by_name)
-    best = difflib.get_close_matches(key, names, n=1, cutoff=0.7)
-    # Guard: the first three letters must agree, or "Rameswaram" becomes "Kameshwaram".
-    if best and best[0][:3] == key[:3]:
-        c = by_name[best[0]]
-        score = difflib.SequenceMatcher(None, key, best[0]).ratio()
-        return ResolvedLocation(
-            **c.model_dump(exclude={"kind"}), match="fuzzy", score=round(score, 2)
-        )
+        return _found(by_name[key], by_name[key].kind, 1.0)
+    best = max(by_name, key=lambda n: _similarity(key, n))
+    if (score := _similarity(key, best)) >= FUZZY_MIN:
+        return _found(by_name[best], "fuzzy", round(score, 2))
     # Inside a longer landing-centre name ("Kasimedu" in "Kasimedu Fishing Harbour"), on word
     # boundaries only: a raw substring let "i have" match "vash[i have]li" (Vashi(Haveli)).
-    single = " " not in key
-    for n, c in by_name.items():
-        words = n.split()
-        if key in words or (
-            len(key) >= 5
-            and (f" {key} " in f" {n} " or (single and any(w.startswith(key) for w in words)))
-        ):
-            return ResolvedLocation(**c.model_dump(exclude={"kind"}), match="fuzzy", score=0.7)
+    if len(key) < 3:
+        return None
+    inside = [c for n, c in by_name.items() if f" {key} " in f" {n} "]
+    if inside and all(
+        haversine_km(inside[0].lat, inside[0].lon, c.lat, c.lon) <= SAME_PLACE_KM for c in inside
+    ):
+        return _found(inside[0], "fuzzy", 0.7)
     return None
+
+
+def suggest_places(name: str, k: int = 2) -> list[str]:
+    """Names that look like one we could not place, to offer back: "Did you mean ...?"."""
+    key = _norm(name)
+    if len(key) < 3:
+        return []
+    scored = sorted(((_similarity(key, n), n) for n in _by_name()), reverse=True)
+    out: list[str] = []
+    for score, n in scored:
+        c = _by_name()[n]
+        label = f"{c.name} ({c.sector_name})" if c.sector_name else c.name
+        if score < 0.7 or len(out) == k:
+            break
+        if label not in out:
+            out.append(label)
+    return out

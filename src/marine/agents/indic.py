@@ -18,19 +18,23 @@ speaker should review it — logged in docs/BUILD_LOG.md.
 from __future__ import annotations
 
 import re
+from datetime import timedelta
 
 from marine.agents.planner import (
     NEEDS_LOCATION,
+    STORM_WORDS,
     Day,
     DayPart,
     Intent,
     Plan,
     detect_script,
+    settle_when,
 )
 from marine.risk.thresholds import VesselClass
-from marine.tools import LocationQuery, ResolvedLocation, resolve_location
+from marine.tools import LocationQuery, ResolvedLocation, resolve_location, windows
 from marine.tools.locations import find_indic_place, starts_a_word
-from marine.tools.windows import part_or_default
+from marine.tools.when import Problem
+from marine.tools.windows import IST, MAX_DAYS_AHEAD, part_or_default
 
 SUPPORTED = ("ta", "hi", "ml")
 
@@ -163,6 +167,18 @@ KEYWORDS: dict[Intent, tuple[str, ...]] = {
         "ഒഴുക്ക്",
         "മൂടൽമഞ്ഞ്",
         "കടൽ എങ്ങനെ",
+        # a cyclone, a storm, lightning
+        "புயல்",
+        "சூறாவளி",
+        "மின்னல்",
+        "चक्रवात",
+        "तूफ़ान",
+        "तूफान",
+        "बिजली",
+        "ചുഴലിക്കാറ്റ്",
+        "കൊടുങ്കാറ്റ്",
+        "മിന്നൽ",
+        "ഇടിമിന്നൽ",
     ),
 }
 # Bare intent order as checked; PFZ before SAFETY because "where will I find fish" questions
@@ -270,8 +286,13 @@ _DIGITS = {
     for i, c in enumerate(digits)
 }
 _DEGREES = re.compile(r"(\d{1,3})\s*(?:டிகிரி|डिग्री|ഡിഗ്രി|°|degrees?)")
-_SPEED = re.compile(r"(\d{1,2}(?:\.\d)?)\s*(?:நாட்|नॉट|नाट|നോട്ട്|knots?|kt)")
-_LENGTH = re.compile(r"(\d{1,2}(?:\.\d)?)\s*(?:மீட்டர்|மீ\b|मीटर|മീറ്റർ|m\b)")
+# "8 நாட்" is knots, "3 நாட்கள்" is days. A number after the word for wind is the wind's.
+_SPEED = re.compile(r"(\d{1,3}(?:\.\d)?)\s*(?:நாட்(?!க|ட)|नॉट|नाट|നോട്ട്|knots?|kt)")
+_WIND = re.compile(r"(?:காற்று|காற்றின்|हवा|കാറ്റ്|കാറ്റിന്റെ)[^,.?!।]{0,20}$")
+_LENGTH = re.compile(r"(\d{1,2}(?:\.\d)?)\s*(?:மீட்டர்|மீ(?!\S)|मीटर|മീറ്റർ|m\b)")
+_BOAT = re.compile(r"படகு|படகி|வள்ள|नाव|नौका|बोट|जहाज|ബോട്ട|വള്ള|boat")
+# A compass word is the boat's direction only with a word for "direction" or "towards".
+_TOWARDS = re.compile(r"திசை|நோக்கி|பக்கம்|दिशा|की ओर|की तरफ|ദിശ|ഭാഗത്തേക്ക|ലേക്ക")
 
 
 def find_place(text: str) -> tuple[str, ResolvedLocation] | None:
@@ -304,30 +325,33 @@ def indic_plan(query: str) -> Plan | None:
         return None
     vessel = _first(VESSEL_WORDS, q)
     m = _LENGTH.search(q)
-    if vessel is None and m:
+    if vessel is None and m and _BOAT.search(q):
         vessel = VesselClass.from_length_m(float(m.group(1)))
-    sm = _SPEED.search(q)
+    sm = next((x for x in _SPEED.finditer(q) if not _WIND.search(q[: x.start()])), None)
     hm = _DEGREES.search(q)
     heading = (
-        float(hm.group(1)) % 360
+        float(hm.group(1))
         if hm
         else _first(COMPASS, q)
-        if (sm or intent == Intent.BOUNDARY)
+        if (sm or intent == Intent.BOUNDARY or _TOWARDS.search(q))
         else None
     )
-    return Plan(
+    day, part = _first(DAY_WORDS, q), _first(PART_WORDS, q)
+    plan = Plan(
         language=lang,
         english_query=query,
         intent=intent,
         location_name=loc[0] if loc else None,
         location=loc[1] if loc else None,
-        day=(day := _first(DAY_WORDS, q) or "tomorrow"),
-        part=part_or_default(day, _first(PART_WORDS, q)),
+        day=day or "tomorrow",
+        part=part_or_default(day or "tomorrow", part),
         vessel=vessel,
-        heading_deg=float(heading) if heading is not None and sm else None,
+        heading_deg=heading,
         speed_kt=float(sm.group(1)) if sm else None,
         source="fast_path",
+        about_storms=STORM_WORDS.search(q) is not None,
     )
+    return settle_when(plan, q, day, part)
 
 
 # -- what to say when the model is needed but unreachable ----------------------------------
@@ -353,6 +377,63 @@ MODEL_DOWN = {
     "സാധാരണ ചോദ്യങ്ങൾക്ക് മാത്രമേ ഇപ്പോൾ ഉത്തരം നൽകാനാകൂ: സുരക്ഷ, തിര, കാറ്റ്, മത്സ്യ മേഖല, "
     "അതിർത്തി, വഴി. ഉദാഹരണം: 'നാളെ രാവിലെ കൊച്ചിയിൽ നിന്ന് കടലിൽ പോകാമോ?'",
 }
+
+# A day the forecast cannot answer. A native speaker should check these, like the rest.
+WHEN_REPLY: dict[Problem, dict[str, str]] = {
+    "past": {
+        "en": "I can only look ahead, not back. Ask me about any day from today to {last}.",
+        "ta": "கடந்து போன நாளைப் பற்றி என்னால் சொல்ல முடியாது. இன்று முதல் {last} வரை உள்ள ஒரு "
+        "நாளைப் பற்றிக் கேளுங்கள்.",
+        "hi": "मैं बीते हुए दिन के बारे में नहीं बता सकता। आज से {last} तक के किसी दिन के बारे में पूछिए।",
+        "ml": "കഴിഞ്ഞുപോയ ദിവസത്തെക്കുറിച്ച് പറയാൻ കഴിയില്ല. ഇന്നു മുതൽ {last} വരെയുള്ള ഒരു ദിവസത്തെക്കുറിച്ച് ചോദിക്കൂ.",
+    },
+    "too_far": {
+        "en": "My sea forecast only reaches {last}. Ask me about a day up to then.",
+        "ta": "என்னிடம் உள்ள கடல் முன்னறிவிப்பு {last} வரை மட்டுமே. அதற்குள் உள்ள ஒரு நாளைப் பற்றிக் கேளுங்கள்.",
+        "hi": "मेरे पास समुद्र का पूर्वानुमान सिर्फ़ {last} तक का है। तब तक के किसी दिन के बारे में पूछिए।",
+        "ml": "എന്റെ പക്കലുള്ള കടൽ പ്രവചനം {last} വരെ മാത്രമാണ്. അതിനുള്ളിലുള്ള ഒരു ദിവസത്തെക്കുറിച്ച് ചോദിക്കൂ.",
+    },
+    "which_day": {
+        "en": "I check one trip at a time. Which day are you going? I can look ahead to {last}.",
+        "ta": "ஒரு நேரத்தில் ஒரு பயணத்தை மட்டுமே சரிபார்க்க முடியும். எந்த நாளில் போகிறீர்கள்? {last} "
+        "வரை பார்க்க முடியும்.",
+        "hi": "मैं एक बार में एक ही यात्रा की जाँच करता हूँ। आप किस दिन जा रहे हैं? मैं {last} तक देख सकता हूँ।",
+        "ml": "ഒരു സമയം ഒരു യാത്ര മാത്രമേ പരിശോധിക്കാനാകൂ. ഏത് ദിവസമാണ് പോകുന്നത്? {last} വരെ നോക്കാം.",
+    },
+}
+NOT_FOUND = {
+    "en": (
+        "I do not know a harbour called '{name}'.{hint} Which harbour or landing centre do you mean?",
+        " Did you mean {places}?",
+        " or ",
+    ),
+    "ta": (
+        "'{name}' என்ற இடம் எனக்குத் தெரியவில்லை.{hint} எந்தத் துறைமுகத்தைச் சொல்கிறீர்கள்?",
+        " {places} என்ற இடமா?",
+        " அல்லது ",
+    ),
+    "hi": (
+        "मुझे '{name}' नाम का बंदरगाह नहीं मिला।{hint} आप किस बंदरगाह या घाट की बात कर रहे हैं?",
+        " क्या आपका मतलब {places} है?",
+        " या ",
+    ),
+    "ml": (
+        "'{name}' എന്ന തുറമുഖം എനിക്കറിയില്ല.{hint} ഏത് തുറമുഖമാണ് ഉദ്ദേശിച്ചത്?",
+        " {places} ആണോ ഉദ്ദേശിച്ചത്?",
+        " അല്ലെങ്കിൽ ",
+    ),
+}
+
+
+def when_reply(problem: Problem, lang: str) -> str:
+    last = windows.utcnow().astimezone(IST) + timedelta(days=MAX_DAYS_AHEAD)
+    table = WHEN_REPLY[problem]
+    return table.get(lang, table["en"]).format(last=f"{last:%a} {last.day} {last:%b}")
+
+
+def not_found_reply(name: str, places: list[str], lang: str) -> str:
+    text, hint, either = NOT_FOUND.get(lang, NOT_FOUND["en"])
+    return text.format(name=name, hint=hint.format(places=either.join(places)) if places else "")
 
 
 # "What is …" / "what does … mean" — asks for an explanation, not a place's forecast.
@@ -388,8 +469,11 @@ def offline_clarify(query: str, why: str) -> Plan:
     q = query.lower().translate(_DIGITS)
     if lang == "en":
         from marine.agents.planner import KEYWORDS as EN_KEYWORDS
+        from marine.agents.planner import _mentions
 
-        intent = next((i for i, ws in EN_KEYWORDS.items() if any(w in q for w in ws)), None)
+        intent = next(
+            (i for i, ws in EN_KEYWORDS.items() if any(_mentions(q, w) for w in ws)), None
+        )
     else:
         intent = detect_intent(q)
     explaining = any(e in q for e in EXPLAIN)

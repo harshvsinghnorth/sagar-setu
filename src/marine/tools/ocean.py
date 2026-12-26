@@ -59,6 +59,7 @@ OFFSHORE_VARS = {
     "visibility": "offshore_visibility",
     "weather_code": "offshore_weather_code",
     "cape": "offshore_cape",
+    "precipitation": "offshore_precipitation",
 }
 
 

@@ -26,6 +26,11 @@ class PfzHit:
     coordinates: list[list[tuple[float, float]]]  # (lon, lat) lines, for the map
 
 
+# How long an advisory is worth acting on: "the validity of the PFZ information is for 2-3 days"
+# (ICAR Extension Folder No. 70, krishi.icar.gov.in). The satellite fronts it marks move on.
+PFZ_VALID_DAYS = 3
+
+
 def nearest_zones(
     lat: float, lon: float, zones: list[PfzZone], k: int = 3, max_km: float = 150.0
 ) -> list[PfzHit]:

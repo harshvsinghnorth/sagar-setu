@@ -14,12 +14,17 @@ from pydantic import BaseModel, Field
 from marine.geo.offshore import offshore_point
 from marine.ledger import EvidenceLedger
 from marine.risk.rules import RiskInputs, RiskVerdict, evaluate, worst_of_places
-from marine.risk.thresholds import VesselClass
+from marine.risk.thresholds import MORNING_HOURS, RAIN_WITH_CAPE_MM, VesselClass
 from marine.tools.context import ToolContext
 from marine.tools.hazards import HazardQuery, check_hazards
 from marine.tools.ocean import OFFSHORE_VARS, PointWindow, SeriesResult, fan_out
-from marine.tools.spatial import HeadingQuery, check_position, predict_boundary_crossing
-from marine.tools.windows import describe_window
+from marine.tools.spatial import (
+    DEFAULT_SPEED_KT,
+    HeadingQuery,
+    check_position,
+    predict_boundary_crossing,
+)
+from marine.tools.windows import describe_window, is_morning
 
 
 class RiskQuery(BaseModel):
@@ -86,6 +91,18 @@ def inputs_from_ledger(
     gust = ledger.worst(nm("wind_gust"), start, end)
     vis = ledger.worst(nm("visibility"), start, end, higher_is_worse=False)
     cape = ledger.worst(nm("cape"), start, end)
+    cape_with_rain = None
+    if cape and is_morning(start, end, MORNING_HOURS):
+        # Known only if the rain forecast covers every hour that has a CAPE value.
+        rain = {o.valid_time: o for o in ledger.series(nm("precipitation"), start, end)}
+        capes = ledger.series(nm("cape"), start, end)
+        if all(o.valid_time in rain for o in capes):
+            wet = [o for o in capes if rain[o.valid_time].value >= RAIN_WITH_CAPE_MM]
+            top = max(wet, key=lambda o: o.value, default=None)
+            cape_with_rain = top.value if top else 0.0
+            if top:
+                cape = top
+                ev["rain"] = [rain[top.valid_time].id]
     codes = ledger.series(nm("weather_code"), start, end)
     storm = next((o for o in codes if int(o.value) in (95, 96, 99)), None)
     code_obs = storm or (max(codes, key=lambda o: o.value) if codes else None)
@@ -133,6 +150,7 @@ def inputs_from_ledger(
         gust_kt=gust.value if gust else None,
         visibility_km=vis.value if vis else None,
         cape_jkg=cape.value if cape else None,
+        cape_with_rain_jkg=cape_with_rain,
         weather_code=int(code_obs.value) if code_obs else None,
         lightning_km=strikes.value if strikes else None,
         lightning_data_available=strikes is not None,
@@ -201,9 +219,13 @@ def assess_sailing_risk(ctx: ToolContext, q: RiskQuery) -> RiskVerdict:
     inputs.outside_indian_waters = pos.status.zone == "outside_india"
     inputs.boundary_name = pos.status.nearest_imbl.name if pos.status.nearest_imbl else None
     inputs.evidence["boundary"] = _ids(pos.observations)
-    if q.heading_deg is not None and q.speed_kt:
+    if q.heading_deg is not None:
+        # A heading alone is enough to warn: say which speed was assumed, never skip the check.
+        speed = DEFAULT_SPEED_KT if q.speed_kt is None else q.speed_kt
+        inputs.boundary_track_checked = True
+        inputs.boundary_assumed_kt = speed if q.speed_kt is None else None
         cr = predict_boundary_crossing(
-            ctx, HeadingQuery(lat=q.lat, lon=q.lon, heading_deg=q.heading_deg, speed_kt=q.speed_kt)
+            ctx, HeadingQuery(lat=q.lat, lon=q.lon, heading_deg=q.heading_deg, speed_kt=speed)
         )
         if cr.prediction.minutes_to_crossing is not None:
             inputs.boundary_crossing_min = cr.prediction.minutes_to_crossing
@@ -225,6 +247,8 @@ def assess_sailing_risk(ctx: ToolContext, q: RiskQuery) -> RiskVerdict:
         "boundary_name",
         "boundary_crossing_min",
         "boundary_horizon_min",
+        "boundary_track_checked",
+        "boundary_assumed_kt",
     ):
         setattr(far, f, getattr(inputs, f))
     far.evidence["boundary"] = inputs.evidence["boundary"]

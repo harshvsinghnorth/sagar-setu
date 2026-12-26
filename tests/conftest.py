@@ -7,6 +7,7 @@ import pytest
 from marine import net
 from marine.config import SNAPSHOT_DIR
 from marine.sources import base, metar
+from marine.tools import windows
 
 
 @pytest.fixture(autouse=True)
@@ -15,6 +16,15 @@ def _fresh_circuit_breaker():
     net.reset()
     yield
     net.reset()
+
+
+@pytest.fixture(autouse=True)
+def _frozen_clock(monkeypatch):
+    """ "Tomorrow" is the day after the snapshot was taken, whenever the tests are run."""
+    manifest = json.loads((SNAPSHOT_DIR / "manifest.json").read_text(encoding="utf-8"))
+    snap_day = datetime.fromisoformat(manifest["created_at"]).astimezone(UTC)
+    monkeypatch.setattr(windows, "utcnow", lambda: snap_day)
+    monkeypatch.setattr(metar, "_utcnow", lambda: snap_day)
 
 
 # -- fixtures: network stub (same as test_tools) ------------------------------------------------
@@ -54,27 +64,12 @@ def live_from_snapshot(monkeypatch, tmp_path):
         lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler), timeout=2.0),
     )
     base._inflight.clear()
-    # freeze "now" to the snapshot day so 'tomorrow morning' is covered by the payloads
-    manifest = json.loads((SNAPSHOT_DIR / "manifest.json").read_text(encoding="utf-8"))
-    snap_day = datetime.fromisoformat(manifest["created_at"]).astimezone(UTC)
-    import marine.tools.windows as w
-
-    real = w.named_window
-    monkeypatch.setattr(
-        w,
-        "named_window",
-        lambda day="tomorrow", part="morning", now=None: real(day, part, now=snap_day),
-    )
-    import marine.agents.specialists as sp
-
-    monkeypatch.setattr(sp, "named_window", w.named_window)
-    monkeypatch.setattr(metar, "_utcnow", lambda: snap_day)
 
 
 @pytest.fixture
 def network_down(monkeypatch, tmp_path):
     """Wifi off: every request fails to connect and the cache is empty, so every source
-    falls to the frozen snapshot; 'tomorrow' is frozen to the snapshot day."""
+    falls to the frozen snapshot."""
 
     def handler(request):
         raise httpx.ConnectError("offline", request=request)
@@ -86,16 +81,3 @@ def network_down(monkeypatch, tmp_path):
         lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler), timeout=2.0),
     )
     base._inflight.clear()
-    manifest = json.loads((SNAPSHOT_DIR / "manifest.json").read_text(encoding="utf-8"))
-    snap_day = datetime.fromisoformat(manifest["created_at"]).astimezone(UTC)
-    import marine.agents.specialists as sp
-    import marine.tools.windows as w
-
-    real = w.named_window
-    monkeypatch.setattr(
-        w,
-        "named_window",
-        lambda day="tomorrow", part="morning", now=None: real(day, part, now=snap_day),
-    )
-    monkeypatch.setattr(sp, "named_window", w.named_window)
-    monkeypatch.setattr(metar, "_utcnow", lambda: snap_day)

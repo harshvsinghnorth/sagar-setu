@@ -31,7 +31,7 @@ from marine.agents.llm import LLMUnavailable, get_llm
 from marine.agents.synthesis import RESET
 from marine.config import ROOT, SNAPSHOT_DIR, STATIC_DIR, settings
 from marine.fixtures import HARBOURS, KNOWN_PORTS
-from marine.geo.boundaries import IMBL_TYPES
+from marine.geo.boundaries import IMBL_TYPES, load_eez
 from marine.geo.offshore import offshore_point
 from marine.graph import ask_streaming
 from marine.risk.thresholds import TABLE_SOURCE, TABLES, VesselClass
@@ -121,8 +121,7 @@ def _sse(event: str, data: Any) -> str:
 @lru_cache(maxsize=1)
 def static_geo() -> dict:
     """EEZ outline and IMBL lines, simplified to ~1 km so the browser loads ~200 KB, not 3 MB."""
-    eez = json.loads((STATIC_DIR / "india_eez_polygon.geojson").read_text(encoding="utf-8"))
-    eez_geom = shape(eez["features"][0]["geometry"]).simplify(0.01, preserve_topology=True)
+    eez_geom = load_eez().simplify(0.01, preserve_topology=True)  # with Andaman & Nicobar
     b = json.loads((STATIC_DIR / "india_eez_boundaries.geojson").read_text(encoding="utf-8"))
     imbl = []
     for f in b["features"]:
@@ -240,7 +239,7 @@ def _result_payload(state: dict) -> dict:
             "language": plan.language,
             "english_query": plan.english_query,
             "location": plan.location.model_dump() if plan.location else None,
-            "day": plan.day,
+            "day": plan.day_label,
             "part": plan.part,
             "vessel": plan.vessel,
             "heading_deg": plan.heading_deg,

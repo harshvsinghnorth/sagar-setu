@@ -44,7 +44,7 @@ async def main() -> None:
     print(
         f"\nplan: {plan.source} intent={plan.intent} lang={plan.language} "
         + (
-            f"loc={plan.location.name} {plan.day}/{plan.part} vessel={plan.vessel}"
+            f"loc={plan.location.name} {plan.day_label}/{plan.part} vessel={plan.vessel}"
             if plan.location
             else ""
         )

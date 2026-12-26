@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from marine.risk.thresholds import (
     CALIBRATION,
     CAPE_CAUTION_JKG,
+    CAPE_WITH_RAIN_JKG,
     LIGHTNING_WARNING_CAUTION_KM,
     TABLE_SOURCE,
     TABLES,
@@ -58,11 +59,16 @@ class RiskInputs(BaseModel):
     # Convective proxies from the weather model (used only when no lightning feed).
     weather_code: int | None = None
     cape_jkg: float | None = None
+    # Morning trips only (thresholds.MORNING_HOURS): the highest CAPE in an hour with rain, 0 if
+    # there is no such hour. None = the plain CAPE rule applies.
+    cape_with_rain_jkg: float | None = None
     # Predictive geofence: minutes until the projected track crosses an IMBL / EEZ edge.
     boundary_crossing_min: float | None = None
     boundary_horizon_min: float = 90.0
     outside_indian_waters: bool | None = None
     boundary_name: str | None = None
+    boundary_track_checked: bool = False  # a heading was known, so a crossing could be looked for
+    boundary_assumed_kt: float | None = None  # the speed used when none was given
     # parameter name → ledger observation ids that produced the value
     evidence: dict[str, list[str]] = Field(default_factory=dict)
 
@@ -233,7 +239,14 @@ def evaluate(inputs: RiskInputs, vessel: VesselClass = VesselClass.TRADITIONAL) 
         if inputs.weather_code in THUNDERSTORM_CODES:
             proxy_level = Level.CAUTION
             why.append(f"forecast weather code {inputs.weather_code} (thunderstorm)")
-        if inputs.cape_jkg is not None and inputs.cape_jkg >= CAPE_CAUTION_JKG:
+        if inputs.cape_with_rain_jkg is not None:
+            if inputs.cape_with_rain_jkg >= CAPE_WITH_RAIN_JKG:
+                proxy_level = Level.CAUTION
+                why.append(
+                    f"CAPE {inputs.cape_with_rain_jkg:g} J/kg ≥ {CAPE_WITH_RAIN_JKG:g} "
+                    "with rain in the same hour"
+                )
+        elif inputs.cape_jkg is not None and inputs.cape_jkg >= CAPE_CAUTION_JKG:
             proxy_level = Level.CAUTION
             why.append(f"CAPE {inputs.cape_jkg:g} J/kg ≥ {CAPE_CAUTION_JKG:g}")
         # An official warning outranks the model proxy. Covers the point → no-go; a warned
@@ -315,7 +328,8 @@ def evaluate(inputs: RiskInputs, vessel: VesselClass = VesselClass.TRADITIONAL) 
                     reason=checked + "convective proxy: " + "; ".join(why),
                     evidence=ev.get("lightning_warning", [])
                     + ev.get("weather_code", [])
-                    + ev.get("cape", []),
+                    + ev.get("cape", [])
+                    + ev.get("rain", []),
                 )
             )
 
@@ -423,7 +437,13 @@ def evaluate(inputs: RiskInputs, vessel: VesselClass = VesselClass.TRADITIONAL) 
                 no_go_at=horizon,
                 reason=(
                     f"current heading crosses {inputs.boundary_name or 'the boundary'} "
-                    f"in {mins:g} min{tail}"
+                    f"in {mins:g} min"
+                    + (
+                        f" at an assumed {inputs.boundary_assumed_kt:g} kt"
+                        if inputs.boundary_assumed_kt
+                        else ""
+                    )
+                    + tail
                 ),
                 evidence=ev.get("boundary", []),
             )
@@ -435,7 +455,12 @@ def evaluate(inputs: RiskInputs, vessel: VesselClass = VesselClass.TRADITIONAL) 
                 status="evaluated",
                 level=Level.GO,
                 unit="min",
-                reason="inside Indian waters; no boundary on the projected track",
+                reason=(
+                    "inside Indian waters; no boundary on the projected track"
+                    if inputs.boundary_track_checked
+                    else "inside Indian waters; no heading given, so a border crossing was not "
+                    "checked"
+                ),
                 evidence=ev.get("boundary", []),
             )
         )

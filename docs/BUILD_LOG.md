@@ -1926,3 +1926,55 @@ Tamil, Hindi and Malayalam. "This evening" and "tomorrow" work as before.
 
 310 tests pass, lint and type check clean. The offline question bank still understands all 44 questions
 that need no model. Checked in the browser, online and offline.
+
+### Step 55 · Full check of the project, and eleven faults fixed (2026-12-26)
+
+The whole project was checked with real data: 116 coastal towns, 50 awkwardly worded questions, a year
+of forecasts at five harbours, the real model, the network cut, and the app in a browser. Each fault
+below was first made to happen, and each has a test with that exact case (`tests/test_audit.py`).
+
+| | What went wrong | Now |
+|---|---|---|
+| 1 | With the model, "Surat" was answered for Suratkal in Karnataka, and Vadakara for a village in Maharashtra | Only a very close spelling is accepted. Otherwise it asks "did you mean ...?". 45 coastal towns added |
+| 2 | "On Sunday", "in 3 days", "30 December" and "at 4 am" were all answered for tomorrow morning | Read in four languages. The past, beyond 6 days, or several days at once gets a question back |
+| 3 | "Head east at 8 knots", or a heading with no speed, gave no border warning, and the card said none was near | Compass words are read. With no speed, 7 kt is assumed and the answer says so |
+| 4 | Storm fuel (CAPE) alone turned 490 of 1,780 mornings to CAUTION | See below |
+| 5 | The model could leave out or soften DO NOT SAIL | A reply must open with the verdict and may not say "safe" or "you can go" against it, in English, Tamil, Hindi and Malayalam |
+| 6 | A 70-day-old fishing zone was listed, drawn and routed to | Zones older than 3 days are not used, counted to the day of the trip |
+| 7 | The border lines were missing after a page reload; the sea limit round the Andamans was never drawn | Both drawn |
+| 8 | "The wind is 45 knots" or "heading 360" crashed the planner | Wind is not taken as the boat's speed; 360 is north |
+| 9 | "Is there a cyclone near Paradip?" was answered with waves and wind | The cyclone and lightning checks come first |
+| 10 | When two people asked the same thing and the first closed the page, the second waited for ever | The shared fetch belongs to neither |
+| 11 | Offline, a nine-day-old forecast was used although a newer copy covered the trip | The copy that covers the trip is used |
+
+**The morning storm rule (4), agreed with the project owner.** CAPE is energy a storm could use, not a
+storm. For trips between 03:00 and 12:00 it now counts from 1000 J/kg, but only in an hour with at least
+0.5 mm of rain forecast. A forecast thunderstorm is still always CAUTION. Measured against thunder
+reported at 7 coastal airports in 2026:
+
+| mornings | flagged | thunder heard on those | share of all thunder caught |
+|---|---|---|---|
+| old rule | 43 % | 5 % | 69 % |
+| new rule | 20 % | 11 % | 66 % |
+
+In the evening the new rule would catch 72 % instead of 91 %, and at night 48 % instead of 69 %, so the
+old rule stays there. The year of mornings goes from GO 494, CAUTION 958, DO NOT SAIL 328 to **GO 910,
+CAUTION 542, DO NOT SAIL 328**.
+
+**Our own choices:** 7 kt when no speed is given; "forecasts change, check again the day before" from
+3 days ahead; a stored copy beats the cache when it is a day newer. The 3 days for a fishing zone is
+sourced ("2-3 days", ICAR Extension Folder No. 70).
+
+**Wording rule with the real model:** 24 replies in five languages. One kind of question went wrong: with
+no verdict in its brief, the smaller model opened with "DO NOT SAIL" in 3 of 5 first drafts. The check caught
+all three. The brief now says outright that there is no verdict, and none of the next 7 was rejected.
+
+- *Caught by the tests while fixing:* Python counts a Hindi vowel sign as the end of a word, so the
+  letters of "किनारे" were read as "not". The Tamil short form for metres had the same fault.
+- Clock times in the brief were in the server's own time zone; now always IST.
+- **The new Tamil, Hindi and Malayalam wording needs a native speaker's check.**
+
+**Noticed, not changed:** when Gemini is slow the app waits up to 20 s before using the plain answer.
+
+398 tests pass (310 before), lint and type check clean. The offline question bank still understands all
+44 questions that need no model. Checked in the browser.

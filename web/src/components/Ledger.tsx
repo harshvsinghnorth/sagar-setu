@@ -40,7 +40,7 @@ const LABEL: Record<string, string> = {
   offshore_wave_height: "wave height, out at sea", offshore_wave_period: "wave period, out at sea",
   offshore_wind_speed: "wind, out at sea", offshore_wind_gust: "gusts, out at sea",
   offshore_visibility: "visibility, out at sea", offshore_weather_code: "weather code, out at sea",
-  offshore_cape: "CAPE, out at sea", offshore_conditions: "conditions further out at sea",
+  offshore_cape: "CAPE, out at sea", offshore_precipitation: "rain, out at sea", offshore_conditions: "conditions further out at sea",
 };
 
 export default function Ledger({ result, highlight }: { result: AskResult; highlight: Set<string> }) {

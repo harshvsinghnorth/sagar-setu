@@ -318,6 +318,13 @@ T: dict[str, dict[str, str]] = {
         "gaps": "சரிபார்க்க முடியாதவை: {items}.",
         "off_topic": "கடல் நிலை, மீன்பிடி மண்டலம், கடல் எல்லை பற்றி மட்டுமே என்னால் உதவ முடியும். உதாரணம்: 'நாளை காலை கொச்சியில் இருந்து கடலுக்கு போகலாமா?'",
         "general_note": "இது பொதுவான வழிகாட்டுதல், இன்றைய முன்னறிவிப்பு அல்ல. நேரடி நிலைக்கு ஒரு துறைமுகத்தையும் நாளையும் குறிப்பிட்டுக் கேளுங்கள்.",
+        "assumed": " ({a} {kt} வேகம் என்று கணக்கிட்டால்)",
+        "crossing_assumed": "சொன்ன திசையில், {a} {kt} வேகம் என்று கணக்கிட்டால், {m} நிமிடத்தில் ({d} {km}) {b} எல்லையை அடைவீர்கள் — ",
+        "outlook": "இது {n} நாட்களுக்குப் பிறகான முன்னறிவிப்பு; அது மாறலாம், அதனால் முந்தைய நாள் மீண்டும் சரிபாருங்கள்",
+        "pfz_latest": "INCOIS-இன் கடைசி மீன்பிடி மண்டல அறிவிப்பு {date} தேதியிட்டது, {n} நாள் பழையது — அதை நம்பிப் போக முடியாது",
+        "pfz_saved": "சேமித்து வைத்த INCOIS மீன்பிடி மண்டல அறிவிப்பு {date} தேதியிட்டது, {n} நாள் பழையது — அதை நம்பிப் போக முடியாது",
+        "pfz_later": "INCOIS மீன்பிடி மண்டல அறிவிப்பு {date} தேதியிட்டது; அது சுமார் {n} நாட்களுக்கு மட்டுமே பொருந்தும். போகும் நாள் நெருங்கியதும் மீண்டும் கேளுங்கள்",
+        "with_rain": "அதே நேரத்தில் மழையும் உண்டு",
     },
     "hi": {
         "GO": "समुद्र में जा सकते हैं (GO)",
@@ -386,6 +393,13 @@ T: dict[str, dict[str, str]] = {
         "gaps": "जाँच नहीं हो सकी: {items}।",
         "off_topic": "मैं केवल समुद्र की स्थिति, मछली क्षेत्र और समुद्री सीमा के बारे में मदद कर सकता हूँ। जैसे: 'क्या कल सुबह वेरावल से समुद्र में जाना सुरक्षित है?'",
         "general_note": "यह सामान्य जानकारी है, आज का पूर्वानुमान नहीं। लाइव स्थिति के लिए बंदरगाह और दिन बताकर पूछें।",
+        "assumed": " ({a} {kt} की रफ़्तार मानकर)",
+        "crossing_assumed": "बताई गई दिशा में, {a} {kt} की रफ़्तार मानकर, {m} {min} में ({d} {km}) {b} तक पहुँच जाएँगे — ",
+        "outlook": "यह {n} दिन बाद का पूर्वानुमान है; यह बदल सकता है, इसलिए एक दिन पहले फिर से जाँच लें",
+        "pfz_latest": "INCOIS की सबसे ताज़ा मछली क्षेत्र सूचना {date} की है, {n} दिन पुरानी — उस पर भरोसा नहीं किया जा सकता",
+        "pfz_saved": "सहेजी हुई INCOIS मछली क्षेत्र सूचना {date} की है, {n} दिन पुरानी — उस पर भरोसा नहीं किया जा सकता",
+        "pfz_later": "INCOIS मछली क्षेत्र सूचना {date} की है और लगभग {n} दिन तक ही काम की रहती है; जाने का दिन पास आने पर फिर से पूछिए",
+        "with_rain": "उसी घंटे बारिश भी",
     },
     "ml": {
         "GO": "കടലിൽ പോകാം (GO)",
@@ -454,6 +468,13 @@ T: dict[str, dict[str, str]] = {
         "gaps": "പരിശോധിക്കാൻ കഴിയാത്തത്: {items}.",
         "off_topic": "കടൽ നില, മത്സ്യ മേഖല, സമുദ്രാതിർത്തി എന്നിവയെക്കുറിച്ച് മാത്രമേ എനിക്ക് സഹായിക്കാനാകൂ. ഉദാഹരണം: 'നാളെ രാവിലെ കൊച്ചിയിൽ നിന്ന് കടലിൽ പോകാമോ?'",
         "general_note": "ഇത് പൊതുവായ മാർഗ്ഗനിർദ്ദേശമാണ്, ഇന്നത്തെ പ്രവചനമല്ല. തത്സമയ നിലയ്ക്ക് ഒരു തുറമുഖവും ദിവസവും പറഞ്ഞ് ചോദിക്കുക.",
+        "assumed": " ({a} {kt} വേഗം എന്ന് കണക്കാക്കിയാൽ)",
+        "crossing_assumed": "പറഞ്ഞ ദിശയിൽ, {a} {kt} വേഗം എന്ന് കണക്കാക്കിയാൽ, {m} മിനിറ്റിനുള്ളിൽ ({d} {km}) {b} എത്തും — ",
+        "outlook": "ഇത് {n} ദിവസത്തിന് ശേഷമുള്ള പ്രവചനമാണ്; അത് മാറാം, അതിനാൽ തലേദിവസം വീണ്ടും പരിശോധിക്കുക",
+        "pfz_latest": "INCOIS-ന്റെ ഏറ്റവും പുതിയ മത്സ്യ മേഖല അറിയിപ്പ് {date} തീയതിയിലേതാണ്, {n} ദിവസം പഴയത് — അത് ആശ്രയിക്കാനാവില്ല",
+        "pfz_saved": "സൂക്ഷിച്ച INCOIS മത്സ്യ മേഖല അറിയിപ്പ് {date} തീയതിയിലേതാണ്, {n} ദിവസം പഴയത് — അത് ആശ്രയിക്കാനാവില്ല",
+        "pfz_later": "INCOIS മത്സ്യ മേഖല അറിയിപ്പ് {date} തീയതിയിലേതാണ്; അത് ഏകദേശം {n} ദിവസത്തേക്ക് മാത്രമേ ബാധകമാകൂ. പോകുന്ന ദിവസം അടുക്കുമ്പോൾ വീണ്ടും ചോദിക്കൂ",
+        "with_rain": "അതേ മണിക്കൂറിൽ മഴയും",
     },
 }
 
@@ -463,20 +484,32 @@ _REASON = re.compile(
     rf"(?P<t>{_NUM}) [^\s;,]+(?P<tail>.*)$"
 )
 _GUST = re.compile(rf"^; gusts to (?P<g>{_NUM}) kt reach the no-go threshold$")
-_HEADING = re.compile(rf"^current heading crosses (?P<b>.+?) in (?P<m>{_NUM}) min(?P<tail>.*)$")
+_HEADING = re.compile(
+    rf"^current heading crosses (?P<b>.+?) in (?P<m>{_NUM}) min"
+    rf"(?: at an assumed (?P<a>{_NUM}) kt)?(?P<tail>.*)$"
+)
 _BEYOND = re.compile(rf"^ \(beyond the (?P<h>{_NUM}) min horizon\)$")
 _OBS = re.compile(rf"^(?P<label>[a-z][a-z -]*?) (?P<v>{_NUM}) (?P<u>\S+)$")
 _PFZ = re.compile(
     rf"^PFZ #(?P<i>\d+): (?P<d>{_NUM}) km (?P<c>[NSEW]+) \(bearing (?P<b>{_NUM})°\) from "
     r"(?P<loc>.+?), (?P<state>.+?) sector, advisory dated (?P<date>.+)$"
 )
+_PFZ_TOO_OLD = re.compile(
+    r"^the (?P<which>latest|saved) INCOIS fishing-zone advisory is dated (?P<date>\S+), "
+    r"(?P<n>\d+) days ago, too old to go by$"
+)
+_PFZ_LATER = re.compile(
+    r"^the INCOIS fishing-zone advisory is dated (?P<date>\S+) and holds for about (?P<n>\d+) days"
+)
+_OUTLOOK = re.compile(r"^this is (?P<n>\d+) days ahead; forecasts change")
 _PFZ_NONE = re.compile(r"^INCOIS issued no PFZ near this point for (?P<date>.+)$")
 _POSITION = re.compile(
     r"^position: (?P<zone>.+?)(?:; nearest maritime boundary: (?P<name>.+?) \((?P<state>[^)]+)\) "
     rf"(?P<d>{_NUM}) km to the (?P<c>[NSEW]+))?$"
 )
 _CROSSING = re.compile(
-    rf"^on the stated heading and speed the track reaches (?P<b>.+?) in (?P<m>{_NUM}) min "
+    rf"^on the stated heading(?: and speed|, at an assumed (?P<a>{_NUM}) kt,)"
+    rf" the track reaches (?P<b>.+?) in (?P<m>{_NUM}) min "
     rf"\((?P<d>{_NUM}) km\) — (?P<w>WITHIN|beyond)"
 )
 _ROUTE = [
@@ -543,7 +576,6 @@ _BASELINE = re.compile(
 H: dict[str, dict[str, str]] = {
     "ta": {
         "track": " (புயலின் பாதை {d} {km} தொலைவில்)",
-        "pfz_old": "{date} தேதியிட்ட அறிவிப்பு {n} நாள் பழையது",
         "c_none": "புயல் சரிபார்ப்பு: வட இந்தியப் பெருங்கடலில் இப்போது புயல் எதுவும் இல்லை",
         "c_clear": "புயல் சரிபார்ப்பு: {name} புயல் செயலில் உள்ளது; இந்த இடம் அதன் முன்னறிவிப்புப் பாதைக்கும் பலத்த காற்றுப் பகுதிக்கும் வெளியே உள்ளது",
         "c_passed": "புயல் சரிபார்ப்பு: {name} புயல் இந்தப் பகுதியைக் கடந்து சென்றுவிட்டது",
@@ -567,7 +599,6 @@ H: dict[str, dict[str, str]] = {
     },
     "hi": {
         "track": " (चक्रवात का रास्ता {d} {km} दूर)",
-        "pfz_old": "{date} की सूचना {n} दिन पुरानी है",
         "c_none": "चक्रवात जाँच: उत्तरी हिंद महासागर में अभी कोई सक्रिय चक्रवात नहीं है",
         "c_clear": "चक्रवात जाँच: {name} सक्रिय है; यह जगह उसके पूर्वानुमान शंकु और तेज़ हवा के क्षेत्र से बाहर है",
         "c_passed": "चक्रवात जाँच: {name} इस इलाके से गुज़र चुका है",
@@ -591,7 +622,6 @@ H: dict[str, dict[str, str]] = {
     },
     "ml": {
         "track": " (ചുഴലിക്കാറ്റിന്റെ പാത {d} {km} അകലെ)",
-        "pfz_old": "{date} തീയതിയിലെ അറിയിപ്പ് {n} ദിവസം പഴയതാണ്",
         "c_none": "ചുഴലിക്കാറ്റ് പരിശോധന: വടക്കൻ ഇന്ത്യൻ മഹാസമുദ്രത്തിൽ ഇപ്പോൾ ചുഴലിക്കാറ്റ് ഒന്നുമില്ല",
         "c_clear": "ചുഴലിക്കാറ്റ് പരിശോധന: {name} സജീവമാണ്; ഈ സ്ഥലം അതിന്റെ പ്രവചന പാതയ്ക്കും ശക്തമായ കാറ്റിന്റെ മേഖലയ്ക്കും പുറത്താണ്",
         "c_passed": "ചുഴലിക്കാറ്റ് പരിശോധന: {name} ഈ പ്രദേശം കടന്നുപോയി",
@@ -701,7 +731,6 @@ _R_STORM = re.compile(
     rf"(?P<rel>inside|beyond) the (?P<t>{_NUM}) h (?P<kind>no-go|caution) limit$"
 )
 _PROXY_CHECKED = "no official lightning warning near this area for the window; convective proxy: "
-_PFZ_OLD = re.compile(r"^advisory dated (?P<date>\S+) is (?P<n>\d+) days old$")
 
 
 # -- the two graded places (geo/offshore.py, risk/rules.py) ---------------------------------
@@ -758,6 +787,12 @@ _SEA = re.compile(
 )
 
 
+def verdict_phrase(lang: str, verdict: str) -> str:
+    """The words a reply opens with, without the English label in brackets. A language with no
+    wording of ours gets the English label itself."""
+    return T[lang][verdict].partition(" (")[0] if lang in T else verdict
+
+
 class Localizer:
     def __init__(self, lang: str):
         self.lang, self.t = lang, T[lang]
@@ -802,6 +837,13 @@ class Localizer:
         )
 
     # -- line kinds ----------------------------------------------------------------------
+
+    def proxy(self, detail: str) -> str:
+        return detail.replace("with rain in the same hour", f"({self.t['with_rain']})")
+
+    def outlook(self, line: str) -> str:
+        m = _OUTLOOK.match(line)
+        return self.t["outlook"].format(n=m["n"]) if m else line
 
     def where(self, s: str) -> str:
         m = re.fullmatch(_FAR, s)
@@ -859,9 +901,9 @@ class Localizer:
                 out += tail
             return out
         if line.startswith("no lightning feed; convective proxy: "):
-            return self.t["thunder"].format(detail=line.split(": ", 1)[1])
+            return self.t["thunder"].format(detail=self.proxy(line.split(": ", 1)[1]))
         if line.startswith(_PROXY_CHECKED):
-            return self.h["r_proxy"].format(detail=line[len(_PROXY_CHECKED) :])
+            return self.h["r_proxy"].format(detail=self.proxy(line[len(_PROXY_CHECKED) :]))
         if line == "no forecast for this place at that time":
             return self.h["r_notime"]
         m = _R_NOFC.match(line)
@@ -892,6 +934,8 @@ class Localizer:
         m = _HEADING.match(line)
         if m:
             out = self.fmt("heading", b=m["b"], m=m["m"])
+            if m["a"]:
+                out += self.fmt("assumed", a=m["a"])
             tail = m["tail"]
             if tail == " — change heading before then":
                 out += self.t["heading_change"]
@@ -922,6 +966,12 @@ class Localizer:
         m = _PFZ_NONE.match(line)
         if m:
             return self.t["pfz_none"].format(date=m["date"])
+        m = _PFZ_TOO_OLD.match(line)
+        if m:
+            return self.t[f"pfz_{m['which']}"].format(date=m["date"], n=m["n"])
+        m = _PFZ_LATER.match(line)
+        if m:
+            return self.t["pfz_later"].format(date=m["date"], n=m["n"])
         return line
 
     def boundary(self, line: str) -> str:
@@ -946,8 +996,9 @@ class Localizer:
             return out
         m = _CROSSING.match(line)
         if m:
+            key, kw = ("crossing_assumed", {"a": m["a"]}) if m["a"] else ("crossing", {})
             return (
-                self.fmt("crossing", b=m["b"], m=m["m"], d=m["d"])
+                self.fmt(key, b=m["b"], m=m["m"], d=m["d"], **kw)
                 + self.t["within" if m["w"] == "WITHIN" else "beyond"]
             )
         return line
@@ -1010,9 +1061,6 @@ class Localizer:
                 continue
             src, _, prov = d.partition(": ")
             name = next((v for k, v in SOURCES[self.lang].items() if k in src), src)
-            old = _PFZ_OLD.match(prov)
-            if old:
-                prov = self.h["pfz_old"].format(date=old["date"], n=old["n"])
             out.append(f"{name}: {self.t.get(prov, prov)}")
         return self.t["degraded"].format(items="; ".join(out))
 
@@ -1055,10 +1103,16 @@ def localized_template(b) -> str | None:
         lines += [f"• {L.reason(r)}" for r in b.reasons]
     elif b.window:
         lines.append(t["conditions_header"].format(location=b.location, window=b.window))
+    if b.outlook:
+        lines.append(f"• {L.outlook(b.outlook)}")
+    hazards = [f"• {L.hazard(x)}" for x in b.hazards]
+    if b.about_storms:
+        lines += hazards
     if b.offshore:
         lines += [f"• {L.offshore(b.offshore)}", L.p["near_header"]]
     lines += [f"• {L.condition(c.split(' [')[0])}" for c in b.conditions]
-    lines += [f"• {L.hazard(x)}" for x in b.hazards]
+    if not b.about_storms:
+        lines += hazards
     if b.pfz:
         lines.append(
             t["pfz_header"].format(date=b.pfz_date) if b.pfz_date else t["pfz_header_nodate"]

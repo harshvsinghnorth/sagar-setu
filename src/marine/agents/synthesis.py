@@ -15,20 +15,25 @@ from __future__ import annotations
 
 import re
 from collections.abc import AsyncIterator
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 
 from pydantic import BaseModel, Field
 
 from marine.agents.llm import LLM, LLMUnavailable
 from marine.agents.localize import LANGS as LOCALIZED
-from marine.agents.localize import localized_template
+from marine.agents.localize import localized_template, verdict_phrase
 from marine.agents.planner import SCRIPTS, Intent, Plan
 from marine.agents.specialists import AnalyticsFinding, GeoFinding, OceanFinding
 from marine.ledger import EvidenceLedger
 from marine.risk.rules import RiskVerdict
-from marine.risk.thresholds import LIGHTNING_WARNING_CAUTION_KM, TABLES
+from marine.risk.thresholds import (
+    CAPE_CAUTION_JKG,
+    CAPE_WITH_RAIN_JKG,
+    LIGHTNING_WARNING_CAUTION_KM,
+    TABLES,
+)
 from marine.tools.ocean import SEA_VARS, VIS_VARS, WAVE_VARS, WIND_VARS
-from marine.tools.windows import describe_window
+from marine.tools.windows import IST, days_ahead, describe_window
 
 LANG_NAMES = {
     "ta": "Tamil",
@@ -52,6 +57,7 @@ class Brief(BaseModel):
     language: str
     location: str
     window: str | None = None
+    outlook: str | None = None  # a trip several days away: the forecast will still change
     verdict: str | None = None  # "GO" | "CAUTION" | "DO NOT SAIL"
     verdict_status: str | None = None
     vessel: str | None = None
@@ -64,6 +70,7 @@ class Brief(BaseModel):
     )  # "wave height 1.02 m (open_meteo/marine, forecast for 06:00 IST, 8 km from your point)"
     # Cyclone and official lightning-warning checks, fixed-format lines (tools/hazards.py).
     hazards: list[str] = Field(default_factory=list)
+    about_storms: bool = False  # "is there a cyclone?": the hazard lines are the answer
     pfz: list[str] = Field(default_factory=list)
     pfz_date: str | None = None
     boundary: list[str] = Field(default_factory=list)
@@ -89,7 +96,11 @@ def _fmt_obs(o, label: str) -> str:
         "stale_cache": "OLDER CACHED DATA",
         "snapshot": "STORED SNAPSHOT",
     }[o.provenance]
-    return f"{label} {o.value:g} {o.unit} [{o.id}; {o.source}; for {o.valid_time.astimezone().strftime('%H:%M')} local; grid {o.distance_km:g} km away; fetched {age_s} ago; {freshness}]"
+    return f"{label} {o.value:g} {o.unit} [{o.id}; {o.source}; for {o.valid_time.astimezone(IST).strftime('%H:%M')} IST; grid {o.distance_km:g} km away; fetched {age_s} ago; {freshness}]"
+
+
+# From here on the forecast is only a first look: say so, and to ask again. Our own choice.
+FAR_AHEAD_DAYS = 3
 
 
 def _route_brief(r, compact: bool = False) -> tuple[list[str], set[float], list[str]]:
@@ -212,6 +223,7 @@ def build_brief(
         language=plan.language,
         location=plan.location.name if plan.location else (plan.location_name or "your location"),
         knowledge_answer=plan.knowledge_answer,
+        about_storms=plan.about_storms,
     )
     nums: set[float] = set(ledger.values())
     if plan.intent == Intent.GENERAL_KNOWLEDGE:
@@ -222,7 +234,12 @@ def build_brief(
         nums |= {float(m.group(1).replace(",", ".")) for m in _NUM.finditer(q)}
     if ocean:
         b.window = describe_window(ocean.window_start, ocean.window_end)
-        nums |= {ocean.window_start.astimezone().hour, ocean.window_end.astimezone().hour}
+        nums |= {ocean.window_start.astimezone(IST).hour, ocean.window_end.astimezone(IST).hour}
+        if (ahead := days_ahead(ocean.window_start)) >= FAR_AHEAD_DAYS:
+            b.outlook = (
+                f"this is {ahead} days ahead; forecasts change, so check again the day before"
+            )
+            nums.add(float(ahead))
         labels = {
             "significant_wave_height": "wave height",
             "wave_period": "wave period",
@@ -247,11 +264,14 @@ def build_brief(
         ]
         # With no verdict, an all-clear line ("no active cyclone") read as a safety judgement:
         # the model wrote "GO" and the verifier had to reject it. Without a verdict, only
-        # lines that report a threat or an incomplete check are kept.
+        # lines that report a threat or an incomplete check are kept, unless the question was
+        # about storms: then "none" is the answer.
         b.hazards = [
-            h for h in ocean.hazards if verdict is not None or not any(q in h for q in ALL_CLEAR)
+            h
+            for h in ocean.hazards
+            if verdict is not None or plan.about_storms or not any(q in h for q in ALL_CLEAR)
         ]
-        nums.add(LIGHTNING_WARNING_CAUTION_KM)
+        nums |= {LIGHTNING_WARNING_CAUTION_KM, CAPE_CAUTION_JKG, CAPE_WITH_RAIN_JKG}
         b.gaps += ocean.missing
         b.gaps += [f"disagreement: {d}" for d in ocean.disagreements]
     if verdict:
@@ -282,11 +302,6 @@ def build_brief(
             if p.value is not None:
                 nums.add(p.value)
     if geo:
-        age = pfz_age_days(geo.pfz_date)
-        if age is not None and age > PFZ_STALE_DAYS:
-            # A live answer can still be old: on 2026-11-13 INCOIS served a 70-day-old advisory.
-            b.degradation.append(f"incois/pfz: advisory dated {geo.pfz_date} is {age} days old")
-            nums.add(float(age))
         if geo.pfz:
             b.pfz_date = geo.pfz_date
             for i, z in enumerate(geo.pfz, 1):
@@ -297,6 +312,7 @@ def build_brief(
             nums.add(float(len(geo.pfz)))
         elif geo.pfz_note:
             b.pfz.append(geo.pfz_note)
+            nums |= {float(m) for m in re.findall(r", (\d+) days ago", geo.pfz_note)}
         if geo.position:
             n = geo.position.nearest_imbl
             zone = {
@@ -317,7 +333,12 @@ def build_brief(
         if geo.crossing and geo.crossing.boundary:
             c = geo.crossing
             b.boundary.append(
-                f"on the stated heading and speed the track reaches {c.boundary} in {c.minutes_to_crossing:g} min ({c.distance_to_crossing_km:g} km)"
+                (
+                    f"on the stated heading, at an assumed {geo.crossing_assumed_kt:g} kt,"
+                    if geo.crossing_assumed_kt
+                    else "on the stated heading and speed"
+                )
+                + f" the track reaches {c.boundary} in {c.minutes_to_crossing:g} min ({c.distance_to_crossing_km:g} km)"
                 + (
                     " — WITHIN the 90 min warning horizon"
                     if c.crosses_within_horizon
@@ -325,6 +346,7 @@ def build_brief(
                 )
             )
             nums |= {c.minutes_to_crossing, c.distance_to_crossing_km, 90.0}
+            nums |= {geo.crossing_assumed_kt or 0.0}
         if geo.route_note:
             b.route.append(geo.route_note)
         if geo.route:
@@ -386,20 +408,6 @@ ALL_CLEAR = (
     "no official lightning or thunderstorm warning",
     "official warnings are issued only a few hours ahead",
 )
-
-# INCOIS issues PFZ advisories daily; one older than this is flagged as old in the answer.
-PFZ_STALE_DAYS = 3
-
-
-def pfz_age_days(advisory_date: str | None, today: date | None = None) -> int | None:
-    if not advisory_date:
-        return None
-    try:
-        d = date.fromisoformat(advisory_date[:10])
-    except ValueError:
-        return None
-    return ((today or datetime.now(UTC).date()) - d).days
-
 
 # Ledger gap variables → the words a person would use.
 GAP_LABELS = {
@@ -477,11 +485,17 @@ def template_answer(b: Brief) -> str:
             lines.append(f"• {r}")
     elif b.window:
         lines.append(f"Conditions off {b.location}, {b.window}:")
+    if b.outlook:
+        lines.append(f"• {b.outlook}")
+    hazards = [f"• {h}" for h in b.hazards]
+    if b.about_storms:
+        lines += hazards
     if b.offshore:
         lines += [f"• {b.offshore}", "Near the shore:"]
     for c in b.conditions:
         lines.append(f"• {c.split(' [')[0]}")
-    lines += [f"• {h}" for h in b.hazards]
+    if not b.about_storms:
+        lines += hazards
     if b.pfz:
         lines.append(
             f"Fishing zones (INCOIS PFZ advisory {b.pfz_date or ''}):"
@@ -508,7 +522,7 @@ def template_answer(b: Brief) -> str:
 SYNTHESIS_SYSTEM = """You write the reply of a marine safety assistant for small-craft fishermen on the Indian coast. You will receive a BRIEF containing a verdict computed by a deterministic safety engine and the evidence behind it.
 
 Absolute rules:
-1. If the BRIEF has a VERDICT line, that verdict (GO / CAUTION / DO NOT SAIL) is final: state it first, plainly, and never soften it, hedge it, or add your own judgement about safety. If the BRIEF has NO VERDICT line, no safety assessment was made: do not write GO, CAUTION, DO NOT SAIL, safe, or unsafe anywhere in the reply — report the facts only.
+1. If the BRIEF has a VERDICT line, that verdict (GO / CAUTION / DO NOT SAIL) is final: begin the reply with the exact words given after "begin the reply with", and never soften it, hedge it, or add your own judgement about safety. Unless the verdict is GO, never say that any place, time or condition is safe, and when it is DO NOT SAIL never say they can or may go. If the BRIEF has NO VERDICT line, no safety assessment was made: do not write GO, CAUTION, DO NOT SAIL, safe, or unsafe anywhere in the reply — report the facts only.
 2. Use ONLY numbers that appear in the BRIEF. Do not compute, convert, round differently, or estimate any number. If a value is not in the BRIEF, do not mention one.
 3. If the BRIEF has a "degradation" section, one sentence of your reply MUST say that some data is old or from a stored copy, naming only the data the degradation section actually lists. Each line there begins with the source, which names the data: open_meteo/marine = waves and currents, open_meteo/weather = wind and weather, noaa_coastwatch/viirs_chl = chlorophyll, incois/pfz = the fishing-zone advisory, gdacs = cyclone information, ndma/sachet = lightning warnings, aviationweather/metar = airport thunder reports. Never name a source the section does not list. If it lists "data gaps", say in one short sentence what could not be checked, naming only the items listed there. If the BRIEF has NO "data gaps" section, never write that anything could not be checked, and never list what the BRIEF does not mention — a question about fishing zones is not asked about waves or wind, and their absence is not a gap.
 4. Write in {language}. Simple spoken register, as to a working fisherman, not a scientist. Short sentences. No markdown headers, no bullet symbols, at most 6 sentences unless the BRIEF has many findings.
@@ -518,19 +532,31 @@ Absolute rules:
 8. Keep each number with the unit the BRIEF gives it, translated correctly: kt = knots (a SPEED — wind, gusts, boat speed; never seconds), s = seconds (wave period), m = metres, km = kilometres, mg/m3 = milligrams per cubic metre. Knots in Tamil is நாட், in Hindi नॉट, in Malayalam നോട്ട്.
 9. If the BRIEF has "hazard checks", say in one or two short sentences what the cyclone check and the lightning check found, exactly as stated there (a storm's name, the office that issued a lightning warning and the airport that reported thunder may be mentioned). These lines report checks; they are not a safety judgement of their own.
 10. If the BRIEF has a "places" line, two places were checked: say in one short sentence which one decides the verdict and how the other differs. The verdict is for the whole trip: never present the milder place as permission to go. "out at sea" gives the conditions at the far place, "conditions near the shore" those at the near one; do not mix them up.
-11. If the BRIEF has a route: give the legs as compass direction and km, the time, how far inside the maritime boundary it stays, and what the straight line would have meant. End with one short sentence that this is advice, not a navigation chart."""
+11. If the BRIEF has a route: give the legs as compass direction and km, the time, how far inside the maritime boundary it stays, and what the straight line would have meant. End with one short sentence that this is advice, not a navigation chart.
+12. If the BRIEF has an "outlook" line, say it in one short sentence.
+13. If the BRIEF says "asked about: storms", answer that first: say what the hazard checks found before anything else.
+14. If the boundary line says a speed was assumed, say so: the fisherman did not give one."""
 
 
 def brief_text(b: Brief) -> str:
     parts = [f"intent: {b.intent}", f"location: {b.location}"]
     if b.window:
         parts.append(f"window: {b.window}")
+    if b.about_storms:
+        parts.append("asked about: storms")
     if b.verdict:
         parts.append(f"VERDICT: {b.verdict} (status {b.verdict_status}) for a {b.vessel} craft")
+        parts.append(f"begin the reply with: {verdict_phrase(b.language, b.verdict)}")
         parts.append(
             "reasons:\n"
             + ("\n".join(f"- {r}" for r in b.reasons) or "- none; all parameters within limits")
         )
+    elif b.intent not in (Intent.GENERAL_KNOWLEDGE, Intent.OFF_TOPIC):
+        # Said outright: with only the VERDICT line left out, the smaller model made one up in
+        # 3 of 5 first drafts (2026-12-26).
+        parts.append("NO VERDICT: no safety assessment was made; begin with the facts themselves")
+    if b.outlook:
+        parts.append(f"outlook: {b.outlook}")
     if b.places:
         parts.append(f"places: {b.places}")
     if b.offshore:
@@ -618,8 +644,61 @@ def _by_unit(text: str) -> dict[str, set[float]]:
     return out
 
 
-_CONTRADICT = ("safe to go", "you can go", "it is safe", "go ahead", "fine to sail", "ok to go")
+# Prose that contradicts the engine. Each pattern is looked for clause by clause, and a clause that
+# also holds a word for "not" is left alone: "it is not safe to go" agrees with DO NOT SAIL.
+# (No \b beside Indian letters: Python counts a vowel sign as the end of a word.)
+_SAFE = re.compile(
+    r"\b(?:is|are|be|it's|looks?|seems?|remains?|stays?|feels?|completely|perfectly|quite)"
+    r"\s+(?:\w+\s+)?safe\b"
+    r"|\bsafe\s+(?:to|for|enough|conditions?|trip|sailing|weather)\b|\bsafely\b"
+    r"|பாதுகாப்பா[னக]|(?<!अ)सुरक्षित|സുരക്ഷിതമാ[ണയ]",
+    re.IGNORECASE,
+)
+_MAY_GO = re.compile(
+    r"\byou\s+(?:can|may|could)\s+(?:\w+\s+)?(?:go|sail|leave|fish|head|set out|venture)\b"
+    r"|\bgo ahead\b|\b(?:fine|okay|ok|good|alright)\s+to\s+(?:go|sail|leave|fish|head)\b"
+    r"|(?:போக|செல்ல|புறப்பட)லாம்|(?:जा|निकल)\s+सकत[ेा]|(?:പോക|പുറപ്പെട)ാം",
+    re.IGNORECASE,
+)
+_NOT = re.compile(
+    r"\b(?:not|never|no|cannot|nor|neither|unsafe|until|unless)\b|n['’]t\b"
+    r"|வேண்டாம்|கூடாது|இல்லை|அல்ல|முடியாது|नहीं|(?<!\S)(?:मत|न)(?!\S)|जब तक|അല്ല|ഇല്ല|രുത്|മല്ല",
+    re.IGNORECASE,
+)
+_CLAUSE = re.compile(
+    r"[.!?।;:,\n]|\s[—–-]\s|\b(?:but|although|though|while)\b|ஆனால்|लेकिन|(?<!\S)पर(?!\S)|പക്ഷേ"
+)
+_LABEL = re.compile(r"\bDO NOT SAIL\b|\bCAUTION\b|(?<!NOT )(?<!NO-)(?<!NO )\bGO\b")
 _VERDICT_WORDS = re.compile(r"\b(GO|CAUTION|DO NOT SAIL|NO[- ]GO)\b|(?i:\b(un)?safe\b)")
+
+
+def _contradicts(text: str, b: Brief) -> str | None:
+    """Prose that says something else than the engine's verdict, or hides it. The badge on the
+    screen always shows the engine's own; but a reply is read aloud, copied and forwarded."""
+    phrases = {v: verdict_phrase(b.language, v) for v in ("GO", "CAUTION", "DO NOT SAIL")}
+    marked = text
+    for v, phrase in phrases.items():
+        if phrase != v:
+            marked = marked.replace(f"{phrase} ({v})", v).replace(phrase, v)
+    if b.language == "en":
+        marked = re.sub(r"\bdo not sail\b", "DO NOT SAIL", marked, flags=re.IGNORECASE)
+        marked = re.sub(r"\bcaution\b", "CAUTION", marked, flags=re.IGNORECASE)
+    first = _LABEL.search(marked)
+    if b.verdict and first and first.group(0) != b.verdict:
+        return f"the verdict is {b.verdict} but the draft begins with {first.group(0)}"
+    if b.verdict in ("CAUTION", "DO NOT SAIL") and (first is None or first.start() > 160):
+        return f"the reply must begin with the verdict: {phrases[b.verdict]}"
+    if b.verdict == "GO":
+        return None
+    prose = _LABEL.sub(" ", marked)
+    for clause in _CLAUSE.split(prose):
+        hit = _SAFE.search(clause) or (b.verdict == "DO NOT SAIL" and _MAY_GO.search(clause))
+        if hit and not _NOT.search(clause):
+            said = f"the draft says '{hit.group(0).strip()}'"
+            if b.verdict is None:
+                return f"no safety verdict was computed but {said}"
+            return f"the verdict is {b.verdict} but {said}"
+    return None
 
 
 def _foreign_script(text: str, language: str) -> str | None:
@@ -691,15 +770,10 @@ def verify(text: str, b: Brief) -> Verification:
             continue
         bad.append(m.group(0))
     contradiction = None
-    if b.verdict == "DO NOT SAIL" and b.language == "en":
-        low = t.lower()
-        hit = next((c for c in _CONTRADICT if c in low), None)
-        if hit:
-            contradiction = f"verdict is DO NOT SAIL but the draft says '{hit}'"
-    if b.verdict is None and b.intent not in (Intent.GENERAL_KNOWLEDGE, Intent.OFF_TOPIC):
+    if b.intent not in (Intent.GENERAL_KNOWLEDGE, Intent.OFF_TOPIC):
+        contradiction = _contradicts(text, b)
         # No engine verdict exists, so the prose may not supply one (rule 1).
-        m = _VERDICT_WORDS.search(t)
-        if m:
+        if b.verdict is None and (m := _VERDICT_WORDS.search(t)):
             contradiction = f"no safety verdict was computed but the draft says '{m.group(0)}'"
     script = _foreign_script(text, b.language)
     if script:

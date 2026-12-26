@@ -316,18 +316,18 @@ def test_verify_rejects_a_real_number_given_the_wrong_unit(text, bad):
 @pytest.mark.parametrize(
     "language, text, ok",
     [
-        ("ta", "CAUTION. கடலில் அலை அதிகம்.", True),
+        ("ta", "DO NOT SAIL. கடலில் அலை அதிகம்.", True),
         ("ta", "കടലിൽ പോകുമ്പോൾ രണ്ട് സ്ഥലങ്ങൾ നോക്കിയിട്ടുണ്ട്.", False),  # Malayalam
-        ("ta", "CAUTION. കടലിൽ போகும்போது கவனமாக இருக்க வேண்டும்.", False),  # the two mixed
+        ("ta", "DO NOT SAIL. കടലിൽ போகும்போது கவனமாக இருக்க வேண்டும்.", False),  # the two mixed
         ("hi", "समुद्र में न जाएँ।", True),
-        ("mr", "समुद्रात जाऊ नका।", True),
-        ("bn", "সমুদ্রে যাবেন না।", True),  # the danda sits in the Devanagari block
+        ("mr", "DO NOT SAIL. समुद्रात जाऊ नका।", True),
+        ("bn", "DO NOT SAIL. সমুদ্রে যাবেন না।", True),  # the danda sits in the Devanagari block
         ("en", "Do not sail.", True),
         ("en", "समुद्र में न जाएँ।", False),
     ],
 )
 def test_verify_rejects_a_reply_in_another_script(language, text, ok):
-    b = _brief(verdict="CAUTION")
+    b = _brief(verdict="DO NOT SAIL")
     b.language = language
     assert verify(text, b).ok is ok
 

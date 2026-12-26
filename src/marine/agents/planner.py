@@ -20,12 +20,20 @@ import time
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+from pydantic.json_schema import SkipJsonSchema
 
 from marine.agents.llm import LLM, LLMUnavailable, complete_structured
 from marine.risk.thresholds import VesselClass
-from marine.tools.locations import LocationQuery, ResolvedLocation, resolve_location
-from marine.tools.windows import Day, DayPart, part_or_default
+from marine.tools.locations import (
+    ALIASES,
+    LocationQuery,
+    ResolvedLocation,
+    resolve_location,
+    suggest_places,
+)
+from marine.tools.when import Problem, read_when
+from marine.tools.windows import Day, DayPart, days_ahead, named_window, part_or_default
 
 
 class Intent(StrEnum):
@@ -83,6 +91,41 @@ class Plan(BaseModel):
     source: Literal["fast_path", "llm"] = "fast_path"
     model_unavailable: bool = False  # the model was needed and could not be reached
     elapsed_ms: int = 0
+    # Read from the text by tools/when.py, never by the model. When set, `days_ahead` replaces
+    # `day` ("on Sunday") and `start_hour` replaces `part` ("at 4 am").
+    days_ahead: SkipJsonSchema[int | None] = None
+    start_hour: SkipJsonSchema[int | None] = None
+    hours: SkipJsonSchema[int | None] = None
+    when_problem: SkipJsonSchema[Problem | None] = None  # why that day cannot be answered
+    about_storms: SkipJsonSchema[bool] = False  # asks about a cyclone, storm or lightning
+
+    @field_validator("heading_deg", mode="before")
+    @classmethod
+    def _heading_on_the_compass(cls, v):
+        """ "Heading 360" is north. Anything else off the compass was not a heading."""
+        if isinstance(v, int | float):
+            return v % 360 if 0 <= v <= 360 else None
+        return v
+
+    @field_validator("speed_kt", mode="before")
+    @classmethod
+    def _speed_of_a_boat(cls, v):
+        """45 knots is the wind someone described, not their boat."""
+        return None if isinstance(v, int | float) and not 0 <= v <= 40 else v
+
+    @property
+    def day_label(self) -> str:
+        return self.day if self.days_ahead is None else f"+{self.days_ahead}"
+
+    def window(self):
+        """The hours this question is about, as UTC (start, end)."""
+        return named_window(
+            self.day,
+            self.part,
+            days=self.days_ahead,
+            start_hour=self.start_hour,
+            hours=self.hours,
+        )
 
 
 class Task(BaseModel):
@@ -237,8 +280,27 @@ KEYWORDS: dict[Intent, tuple[str, ...]] = {
         "sea state",
         "how rough",
         "how high",
+        "breeze",
+        "cyclone",
+        "storm",
+        "lightning",
+        "thunder",
     ),
 }
+
+
+def _mentions(q: str, word: str) -> bool:
+    """Substring, so "winds" finds "wind"; but "breeze" is not a question about the EEZ."""
+    return re.search(rf"\b{word}\b", q) is not None if word == "eez" else word in q
+
+
+# In any language the app reads: a cyclone, a storm, lightning or thunder is what is asked about.
+STORM_WORDS = re.compile(
+    r"\b(?:cyclon|storm|hurricane|typhoon|depression|lightning|thunder|toofan|tufan|bijli)"
+    r"|புயல்|சூறாவளி|மின்னல்|இடி(?:மின்|யுடன்|(?!\S))|चक्रवात|तूफ़ान|तूफान|बिजली|आँधी|आंधी"
+    r"|ചുഴലിക്കാറ്റ്|കൊടുങ്കാറ്റ്|മിന്നൽ|ഇടിമിന്നൽ",
+    re.IGNORECASE,
+)
 # Matched as whole words (see _day): a substring test read "know" as "now" → today.
 # Dict order is priority: "day after tomorrow" must be day_after, not tomorrow.
 DAY_WORDS: dict[str, Day] = {
@@ -298,10 +360,47 @@ def _pfz_index(q: str) -> int | None:
     return next((n for w, n in _ORDINALS.items() if re.search(rf"\b{w}\b", q)), None)
 
 
-def _day(q: str) -> Day:
-    return next(
-        (d for w, d in DAY_WORDS.items() if re.search(rf"\b{re.escape(w)}\b", q)), "tomorrow"
+def _day(q: str) -> Day | None:
+    """The day a plain word names, or None if there is none ("on Sunday": see tools/when.py)."""
+    return next((d for w, d in DAY_WORDS.items() if re.search(rf"\b{re.escape(w)}\b", q)), None)
+
+
+def _part(q: str) -> DayPart | None:
+    return next((p for w, p in PART_WORDS.items() if w in q), None)
+
+
+def settle_when(plan: Plan, text: str, day: Day | None, part: DayPart | None) -> Plan:
+    """Fix the day and hours the question is about. `day` and `part` are what its words said,
+    None if nothing. A day that cannot be answered becomes a question back to the asker: it is
+    never quietly swapped for another one."""
+    if plan.intent not in NEEDS_LOCATION or plan.intent == Intent.CHLOROPHYLL:
+        return plan  # "fewer fish since last week" is not asking for last week's forecast
+    w = read_when(text, part, day)
+    plan.days_ahead, plan.start_hour, plan.hours = w.days, w.start_hour, w.hours
+    if w.days is not None:
+        plan.day = {0: "today", 1: "tomorrow", 2: "day_after"}.get(w.days, plan.day)
+        plan.part = part or ("now" if w.days == 0 else "morning")
+    elif (
+        plan.about_storms
+        and plan.intent == Intent.CONDITIONS
+        and day is None
+        and part is None
+        and w.start_hour is None
+    ):
+        plan.day, plan.part = "today", "now"  # "is there a cyclone?" means now
+    plan.when_problem = w.problem
+    named_today = (day is None and w.days == 0) or (
+        # "tonight at 2" is after midnight: tomorrow by the calendar, not a time that has passed
+        day == "today" and w.start_hour is not None and part != "night"
     )
+    if named_today and days_ahead(plan.window()[0]) != 0:
+        plan.when_problem = "past"  # "on Saturday morning", asked on Saturday evening
+    if plan.when_problem:
+        from marine.agents.indic import when_reply  # indic imports this module
+
+        plan.intent = Intent.CLARIFY
+        plan.clarify_question = when_reply(plan.when_problem, plan.language)
+    return plan
 
 
 def _is_hinglish(q: str) -> bool:
@@ -361,6 +460,79 @@ STOP = {
 }
 
 
+# -- the boat in the question: which way, how fast, how long -------------------------------------
+
+_WAY = (
+    r"(?P<way>(?:north|south|east|west)(?:[\s-]*(?:north|south|east|west)){0,2})(?:wards?|ern)?\b"
+    r"(?!\s+(?:coast|side|bay|india|of\b|wind|swell|wave))"
+)
+_MOVING = (
+    r"\b(?:head(?:ed|ing)?|go(?:ing)?|sail(?:ing)?|steer(?:ing)?|travell?(?:ing)?|mov(?:e|ing)"
+    r"|course|bearing|turn(?:ing)?)\s+(?:out\s+|straight\s+|due\s+|at\s+|to(?:wards?)?\s+|in\s+"
+    r"|the\s+|a\s+|of\s+|is\s+)*"
+)
+_HEADING_DEG = re.compile(
+    r"\b(?:head(?:ing)?|course|bearing)\s*(?:of\s*|is\s*|due\s*|at\s*)?(\d{1,3})\b"
+    rf"|{_MOVING}(\d{{1,3}})\s*(?:°|deg)"
+)
+_HEADING_WORD = re.compile(
+    rf"{_MOVING}{_WAY}|\b{_WAY.replace('way', 'way2')}\s+(?:direction\s+)?(?:at|with)\s+\d"
+)
+_CARDINAL = {"north": 0.0, "east": 90.0, "south": 180.0, "west": 270.0}
+
+
+def _compass_degrees(words: str) -> float:
+    """ "north east" → 45, "east north east" → 67.5."""
+    pts = [_CARDINAL[w] for w in re.findall(r"north|south|east|west", words)]
+    deg = pts[-1]
+    for a in reversed(pts[:-1]):
+        diff = (deg - a + 180) % 360 - 180
+        if abs(diff) >= 180:  # "north south" is not a direction
+            return a
+        deg = (a + diff / 2) % 360
+    return deg
+
+
+def find_heading(q: str) -> float | None:
+    if m := _HEADING_DEG.search(q):
+        return float(m[1] or m[2])
+    m = _HEADING_WORD.search(q)
+    return _compass_degrees(m["way"] or m["way2"]) if m else None
+
+
+_SPEED = re.compile(r"(\d{1,3}(?:\.\d)?)\s*(?:kts?\b|knots?\b)")
+_WIND_BEFORE = re.compile(
+    r"\b(?:wind|gust|breeze|blow|current)\w*(?!.*\b(?:i\b|we\b|go|head|sail|boat|mov))"
+)
+_WIND_AFTER = re.compile(r"\s*(?:of\s+)?(?:wind|gust|breeze|current)")
+
+
+def find_speed(q: str) -> float | None:
+    """The boat's speed in knots: "the wind is 20 knots" is not it."""
+    for m in _SPEED.finditer(q):
+        clause = re.split(r"[,;?!]|\.\s", q[: m.start()])[-1]
+        if not _WIND_BEFORE.search(clause) and not _WIND_AFTER.match(q[m.end() :]):
+            return float(m[1])
+    return None
+
+
+_LENGTH = re.compile(r"(\d{1,2}(?:\.\d)?)\s*-?\s*(?:m|metre|meter)s?\b")
+_BOAT = re.compile(r"\b(?:boat|vessel|craft|trawler|canoe|ship|long|length)")
+_NOT_A_LENGTH = re.compile(
+    r"\s*(?:high\s+|of\s+)?(?:wave|swell|sea|surf|deep|depth|tide|visib|high)"
+)
+
+
+def find_length_m(q: str) -> float | None:
+    """The boat's length: "2 m waves" and "fishing at 30 m depth" are not it, and taking them for
+    one would pick the limits of a bigger boat."""
+    for m in _LENGTH.finditer(q):
+        near = q[max(0, m.start() - 25) : m.end() + 25]
+        if _BOAT.search(near) and not _NOT_A_LENGTH.match(q[m.end() :]):
+            return float(m[1])
+    return None
+
+
 def _find_location(text: str) -> tuple[str, ResolvedLocation] | None:
     """Try 1–3 word spans against the resolver and keep the BEST match, not the first: a weak
     fuzzy hit on an early span ("i have a 15 m boat") must not beat an exact place name later
@@ -370,9 +542,11 @@ def _find_location(text: str) -> tuple[str, ResolvedLocation] | None:
     for n in (3, 2, 1):
         for k in range(len(words) - n + 1):
             span = words[k : k + n]
-            if all(w in STOP for w in span) or len(span[-1]) < 4:
+            name = " ".join(span)
+            # Short words are skipped unless they are a town we know: Goa, Diu, Una.
+            if all(w in STOP for w in span) or (len(span[-1]) < 4 and name not in ALIASES):
                 continue
-            r = resolve_location(LocationQuery(name=" ".join(span)))
+            r = resolve_location(LocationQuery(name=name))
             if not r or not (r.score >= 0.85 or n > 1):
                 continue
             if r.score >= 1.0:
@@ -389,43 +563,41 @@ def fast_plan(query: str) -> Plan | None:
     q = query.lower()
     # Priority: a route phrase, then "find / where … fish", then the keyword table in order.
     intent: Intent | None = None
-    if any(w in q for w in KEYWORDS[Intent.ROUTE]):
+    if any(_mentions(q, w) for w in KEYWORDS[Intent.ROUTE]):
         intent = Intent.ROUTE
     elif FISH_FINDING.search(q):
         intent = Intent.PFZ
     for cand, words in KEYWORDS.items():
         if intent is not None:
             break
-        if any(w in q for w in words):
+        if any(_mentions(q, w) for w in words):
             intent = cand
     if intent is None:
         return None
     loc = _find_location(q)
-    day: Day = _day(q)
-    part = part_or_default(day, next((p for w, p in PART_WORDS.items() if w in q), None))
+    day, part = _day(q), _part(q)
     vessel = next((v for w, v in VESSEL_WORDS.items() if w in q), None)
-    m = re.search(r"(\d{1,2}(?:\.\d)?)\s*(?:m|metre|meter)\b", q)
-    if vessel is None and m:
-        vessel = VesselClass.from_length_m(float(m.group(1)))
-    hm = re.search(r"(?:head(?:ing)?|course|bearing)\s*(?:of\s*)?(\d{1,3})", q)
-    sm = re.search(r"(\d{1,2}(?:\.\d)?)\s*(?:kt|knots?)", q)
+    if vessel is None and (length := find_length_m(q)):
+        vessel = VesselClass.from_length_m(length)
     # Explanatory phrasing with no place is general knowledge or clarify — the model decides.
     if intent in NEEDS_LOCATION and loc is None:
         return None
-    return Plan(
+    plan = Plan(
         language="hi" if _is_hinglish(q) else "en",
         english_query=query,
         intent=intent,
         location_name=loc[0] if loc else None,
         location=loc[1] if loc else None,
-        day=day,
-        part=part,
+        day=day or "tomorrow",
+        part=part_or_default(day or "tomorrow", part),
         vessel=vessel,
-        heading_deg=float(hm.group(1)) if hm else None,
-        speed_kt=float(sm.group(1)) if sm else None,
+        heading_deg=find_heading(q),
+        speed_kt=find_speed(q),
         pfz_index=_pfz_index(q) if intent in (Intent.ROUTE, Intent.PFZ) else None,
         source="fast_path",
+        about_storms=STORM_WORDS.search(q) is not None,
     )
+    return settle_when(plan, q, day, part)
 
 
 # -- LLM path -------------------------------------------------------------------------------------
@@ -445,27 +617,38 @@ Classify `intent`:
 
 Rules:
 - `language`: ISO 639-1 of the user's message (ta, hi, ml, te, kn, mr, gu, or, bn, en).
-- `english_query`: faithful English translation.
+- `english_query`: faithful English translation. Keep every day, date, clock time, compass direction and speed exactly as the user said it ("on Sunday", "in 3 days", "at 4 am").
 - `location_name`: the place name in LATIN SCRIPT (English spelling, e.g. "Rameswaram", "Kochi", "Veraval"), with any case suffix removed — never Tamil/Devanagari/Malayalam script — or null.
 - `day` / `part`: default tomorrow / morning when not stated. For "now", or "today" with no part of the day named, use today / now. Fishermen leave before dawn: "early morning" = 03:00–08:00.
 - `vessel`: traditional (canoe, catamaran, vallam, fibre boat, < 12 m), motorised (12–20 m), mechanised (trawler, > 20 m), or null.
-- `heading_deg` / `speed_kt` only if stated."""
+- `heading_deg` / `speed_kt`: where the BOAT is going and how fast, only if stated. A compass word counts (east = 90). A wind speed or wind direction is not the boat's: leave null."""
 
 
 async def llm_plan(llm: LLM, query: str) -> Plan:
+    from marine.agents.indic import not_found_reply  # indic imports this module
+
     plan = await complete_structured(llm, PLANNER_SYSTEM, query, Plan, max_tokens=600)
-    plan.source, plan.model_unavailable = "llm", False
+    plan.source, plan.model_unavailable, plan.clarify_question = (
+        "llm",
+        False,
+        plan.clarify_question if plan.intent == Intent.CLARIFY else None,
+    )
+    plan.location = None  # the model names the place; only our own data says where it is
     if plan.location_name:
         plan.location = resolve_location(LocationQuery(name=plan.location_name))
+    # What was asked, in English: the asker's own words if they are, else the translation.
+    text = (query if detect_script(query) == "en" else plan.english_query or "").lower()
+    plan.about_storms = STORM_WORDS.search(f"{query} {plan.english_query}") is not None
     if plan.intent in NEEDS_LOCATION and plan.location is None:
         plan.intent = Intent.CLARIFY
-        if not plan.clarify_question:
-            plan.clarify_question = (
-                f"I could not find '{plan.location_name}'. Which harbour or landing centre do you mean?"
-                if plan.location_name
-                else "Which harbour or landing centre are you asking about?"
-            )
-    return plan
+        plan.clarify_question = (
+            not_found_reply(plan.location_name, suggest_places(plan.location_name), plan.language)
+            if plan.location_name
+            else plan.clarify_question or "Which harbour or landing centre are you asking about?"
+        )
+    if plan.heading_deg is None:
+        plan.heading_deg = find_heading(text)
+    return settle_when(plan, text, _day(text), _part(text))
 
 
 async def make_plan(query: str, llm: LLM | None, *, force_llm: bool = False) -> Plan:

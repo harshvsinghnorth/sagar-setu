@@ -86,7 +86,7 @@ async def plan_node(state: State) -> dict:
             match="device",
             score=1.0,
         )
-        if plan.intent == Intent.CLARIFY:
+        if plan.intent == Intent.CLARIFY and plan.when_problem is None:
             plan.intent = ov.get("fallback_intent", Intent.SAFETY)
             plan.clarify_question = None
     detail = f"{plan.source}; intent={plan.intent}; lang={plan.language}" + (

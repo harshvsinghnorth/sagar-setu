@@ -492,27 +492,6 @@ def test_hazard_lines_are_translated_with_every_number_kept(lang):
     assert verify(text, b).ok
 
 
-# -- an old fishing-zone advisory is said to be old ----------------------------------------------
-
-
-def test_an_old_pfz_advisory_is_flagged_in_the_answer_with_its_age():
-    from marine.agents.localize import Localizer
-    from marine.agents.planner import Plan
-    from marine.agents.specialists import GeoFinding
-    from marine.agents.synthesis import build_brief, pfz_age_days
-    from marine.ledger import EvidenceLedger
-
-    assert pfz_age_days("2026-09-04", today=datetime(2026, 11, 13).date()) == 70
-    assert pfz_age_days(None) is None
-    plan = Plan(language="en", english_query="where are the fish", intent=Intent.PFZ)
-    b = build_brief(plan, EvidenceLedger(), None, GeoFinding(pfz_date="2026-01-01"), None, None)
-    note = next(d for d in b.degradation if d.startswith("incois/pfz: advisory dated 2026-01-01"))
-    age = int(note.split(" is ")[1].split()[0])
-    assert age > 300 and float(age) in b.allowed_numbers
-    ta = Localizer("ta").degradation([note])
-    assert str(age) in ta and "days old" not in ta
-
-
 def test_without_a_verdict_all_clear_check_lines_stay_out_of_the_brief():
     """An all-clear "no active cyclone" line made the model write "GO" on a conditions question
     (2026-11-13); lines reporting a threat still go in."""

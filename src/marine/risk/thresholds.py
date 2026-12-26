@@ -157,3 +157,12 @@ THUNDERSTORM_CODES = {95, 96, 99}
 # CAPE (J/kg) above which convection is likely enough to flag caution when we have no
 # lightning feed. Proxy only.
 CAPE_CAUTION_JKG = 2000.0
+# For a MORNING trip (within these hours, IST) CAPE counts only in an hour that also has rain
+# forecast, and from a lower value. CAPE is the energy a storm could use, not a storm: measured on
+# 2,485 mornings at 7 coastal airports in 2026 (BUILD_LOG Step 55), the plain rule flagged 43 % of
+# mornings, thunder was heard on 5 % of those, and it caught 69 % of the thunder; this one flags
+# 20 %, 11 % and 66 %. In the evening it would catch 72 % instead of 91 %, and at night 48 %
+# instead of 69 %, so the plain rule stays there. Agreed with the project owner 2026-12-26.
+MORNING_HOURS = (3, 12)
+CAPE_WITH_RAIN_JKG = 1000.0
+RAIN_WITH_CAPE_MM = 0.5  # in that one hour

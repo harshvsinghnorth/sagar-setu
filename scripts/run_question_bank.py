@@ -98,7 +98,7 @@ async def run_one(item: dict, retries: int, backoff: float, offline: bool = Fals
         "language": plan.language,
         "intent": _val(plan.intent),
         "location": plan.location.name if plan.location else None,
-        "day": plan.day,
+        "day": plan.day_label,
         "part": plan.part,
         "vessel": _val(plan.vessel) if plan.vessel else None,
         "heading_deg": plan.heading_deg,

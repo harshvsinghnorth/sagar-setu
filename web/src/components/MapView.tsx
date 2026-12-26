@@ -37,6 +37,10 @@ export default function MapView({ geo, result }: { geo: StaticGeo | null; result
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const ready = useRef(false);
+  // The map finishes loading on its own time. Whatever arrived before that is drawn then: with the
+  // first render's values instead, the border lines were missing whenever the server was quicker.
+  const latest = useRef({ geo, result });
+  latest.current = { geo, result };
 
   useEffect(() => {
     if (!el.current || mapRef.current) return;
@@ -67,11 +71,12 @@ export default function MapView({ geo, result }: { geo: StaticGeo | null; result
       ready.current = true;
       // Dev only: lets the map be inspected from the console while debugging layers.
       if (import.meta.env.DEV) (window as unknown as { __map?: MLMap }).__map = map;
-      if (geo) applyStatic(map, geo);
+      const now = latest.current;
+      if (now.geo) applyStatic(map, now.geo);
+      if (now.result) applyResult(map, now.result);
     });
     mapRef.current = map;
     return () => { map.remove(); mapRef.current = null; ready.current = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
