@@ -9,6 +9,7 @@ from marine.config import SNAPSHOT_DIR
 from marine.fixtures import GULF_OF_MANNAR, HARBOURS
 from marine.geo.boundaries import nearest_imbl, position_status, predict_crossing
 from marine.geo.geodesy import compass_point, destination, haversine_km, initial_bearing_deg
+from marine.geo.offshore import offshore_point
 from marine.geo.pfz import nearest_zones
 from marine.sources.incois_pfz import parse_zones
 
@@ -183,3 +184,28 @@ def test_nearest_zones_are_sorted_and_capped(zones):
     hits = nearest_zones(*HARBOURS["paradip"], zones, k=2)
     assert len(hits) == 2
     assert hits[0].distance_km <= hits[1].distance_km
+
+
+# -- the sea about 30 km out ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("harbour", [*HARBOURS, "gulf_of_mannar"])
+def test_the_offshore_point_is_open_indian_water(harbour):
+    lat, lon = {**HARBOURS, "gulf_of_mannar": GULF_OF_MANNAR}[harbour]
+    p = offshore_point(lat, lon)
+    assert p is not None and p.distance_km == 30.0
+    assert position_status(p.lat, p.lon).zone == "eez"
+    assert offshore_point(p.lat, p.lon) is None  # far enough from land to be "at sea" itself
+    assert p.label == f"30 km out to sea ({p.compass})"
+
+
+def test_every_landing_centre_has_an_offshore_point_or_is_at_sea():
+    from marine.geo.offshore import is_at_sea
+    from marine.tools.locations import candidates
+
+    for c in candidates():
+        p = offshore_point(c.lat, c.lon)
+        if p is None:
+            assert is_at_sea(c.lat, c.lon), c.name
+        else:
+            assert position_status(p.lat, p.lon).zone == "eez", c.name

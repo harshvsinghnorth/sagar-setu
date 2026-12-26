@@ -106,7 +106,9 @@ class OpenMeteoWeather(JsonSource):
         return (
             "https://api.open-meteo.com/v1/forecast"
             f"?latitude={q.lat}&longitude={q.lon}&hourly={','.join(WEATHER_VARS)}"
-            "&wind_speed_unit=kn&past_days=1&forecast_days=8&timezone=UTC"
+            # Left out, the forecast API picks a LAND cell for a coastal point, where the wind
+            # is far lighter. The marine API above uses sea cells already.
+            "&wind_speed_unit=kn&past_days=1&forecast_days=8&timezone=UTC&cell_selection=sea"
         )
 
     def parse(self, payload: dict, q: PointQuery) -> list[Observation]:

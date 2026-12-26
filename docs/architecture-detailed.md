@@ -75,7 +75,7 @@ the emitted plan, not of prompt wording.
 
 | Module | Responsibility |
 |---|---|
-| `thresholds.py` | Three vessel-class tables (traditional < 12 m, motorised 12–20 m, mechanised > 20 m) × seven parameters: significant wave height, sustained wind with gusts, sea steepness Hs/T², visibility, lightning proximity, cyclone cone, boundary crossing. Every table carries a `CALIBRATION` string, currently `provisional`. |
+| `thresholds.py` | Three vessel-class tables (traditional < 12 m, motorised 12–20 m, mechanised > 20 m) × seven parameters: significant wave height, sustained wind with gusts, sea steepness Hs/T², visibility, lightning proximity, cyclone cone, boundary crossing. DO NOT SAIL for small boats is FAO design category C (2 m, 23.3 kt); the wind limit for larger boats is IMD's fishermen's warning (24.3 kt). Each table carries a line naming what is cited and what is our own choice. |
 | `rules.py` | `evaluate(RiskInputs, VesselClass) → RiskVerdict`. Grades each parameter, then takes the **worst** — never an average. A missing wave-height or wind value yields `insufficient_data` and can never produce GO. Returns a per-parameter breakdown with the ledger ids that produced each value. |
 
 Runs in ~0.1 ms and is covered by 40 unit tests. It has no import from `agents/`, which

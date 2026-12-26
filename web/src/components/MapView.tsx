@@ -21,11 +21,11 @@ const STYLE: maplibregl.StyleSpecification = {
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 let markers: maplibregl.Marker[] = [];
 
-function label(map: MLMap, lngLat: [number, number], text: string, cls: string) {
+function label(map: MLMap, lngLat: [number, number], text: string, cls: string, below = false) {
   const el = document.createElement("div");
   el.className = `mlabel ${cls}`;
   el.textContent = text;
-  markers.push(new maplibregl.Marker({ element: el, anchor: "bottom", offset: [0, -10] }).setLngLat(lngLat).addTo(map));
+  markers.push(new maplibregl.Marker({ element: el, anchor: below ? "top" : "bottom", offset: [0, below ? 10 : -10] }).setLngLat(lngLat).addTo(map));
 }
 
 function setData(map: MLMap, id: string, data: GeoJSON.FeatureCollection | GeoJSON.Feature) {
@@ -44,7 +44,7 @@ export default function MapView({ geo, result }: { geo: StaticGeo | null; result
     map.addControl(new maplibregl.NavigationControl({ showCompass: true }), "top-right");
     map.on("load", () => {
       const add = (id: string, data: GeoJSON.FeatureCollection | GeoJSON.Feature = EMPTY) => map.addSource(id, { type: "geojson", data });
-      add("eez"); add("imbl"); add("harbours"); add("pfz"); add("bearings"); add("track"); add("crossing"); add("location"); add("imbl-closest"); add("route"); add("route-direct");
+      add("eez"); add("imbl"); add("harbours"); add("pfz"); add("bearings"); add("track"); add("crossing"); add("location"); add("offshore"); add("imbl-closest"); add("route"); add("route-direct");
       map.addLayer({ id: "eez-line", type: "line", source: "eez", paint: { "line-color": "#52514e", "line-width": 1, "line-opacity": 0.7 } });
       map.addLayer({ id: "imbl-line", type: "line", source: "imbl", paint: { "line-color": "#eb6834", "line-width": 2, "line-dasharray": [3, 2] } });
       map.addLayer({ id: "harbours-pt", type: "circle", source: "harbours", paint: { "circle-radius": 4, "circle-color": "#2a78d6", "circle-stroke-color": "#fff", "circle-stroke-width": 1 } });
@@ -62,6 +62,7 @@ export default function MapView({ geo, result }: { geo: StaticGeo | null; result
       map.addLayer({ id: "route-casing", type: "line", source: "route", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#ffffff", "line-width": 7 } });
       map.addLayer({ id: "route-line", type: "line", source: "route", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#7a3ccf", "line-width": 4 } });
       map.addLayer({ id: "crossing-pt", type: "circle", source: "crossing", paint: { "circle-radius": 8, "circle-color": "#e34948", "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
+      map.addLayer({ id: "offshore-pt", type: "circle", source: "offshore", paint: { "circle-radius": 6, "circle-color": ["match", ["get", "label"], "GO", "#1a7f37", "CAUTION", "#b26a00", "#c62828"], "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
       map.addLayer({ id: "location-pt", type: "circle", source: "location", paint: { "circle-radius": 7, "circle-color": "#2a78d6", "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
       ready.current = true;
       // Dev only: lets the map be inspected from the console while debugging layers.
@@ -98,12 +99,16 @@ function applyResult(map: MLMap, r: AskResult | null) {
   markers = [];
   const m = r?.map;
   if (!m || !m.location) {
-    for (const id of ["pfz", "bearings", "track", "crossing", "location", "imbl-closest", "route", "route-direct"]) setData(map, id, EMPTY);
+    for (const id of ["pfz", "bearings", "track", "crossing", "location", "offshore", "imbl-closest", "route", "route-direct"]) setData(map, id, EMPTY);
     return;
   }
   const route = m.route?.found && m.route.points.length > 1 ? m.route : null;
   const here: [number, number] = [m.location.lon, m.location.lat];
   setData(map, "location", { type: "FeatureCollection", features: [{ type: "Feature", properties: { name: m.location.name }, geometry: { type: "Point", coordinates: here } }] });
+  // The second place the engine graded, about 30 km out, in the colour of its own verdict.
+  setData(map, "offshore", m.offshore
+    ? { type: "Feature", properties: { label: m.offshore.label }, geometry: { type: "Point", coordinates: [m.offshore.lon, m.offshore.lat] } }
+    : EMPTY);
   setData(map, "pfz", m.pfz ?? EMPTY);
   setData(map, "bearings", {
     type: "FeatureCollection",
@@ -125,6 +130,7 @@ function applyResult(map: MLMap, r: AskResult | null) {
     : EMPTY);
 
   label(map, here, m.location.name, "loc");
+  if (m.offshore) label(map, [m.offshore.lon, m.offshore.lat], `${m.offshore.where}: ${m.offshore.label}`, "sea", true); // clear of the harbour's name
   for (const b of m.pfz_bearings ?? []) {
     if (b.destination) continue; // labelled below with the route's distance and time
     label(map, b.to, `PFZ #${b.rank} · ${b.distance_km} km ${b.compass}`, "pfz");
@@ -146,6 +152,7 @@ function applyResult(map: MLMap, r: AskResult | null) {
   for (const p of m.track?.points ?? []) pts.push(p);
   if (m.track?.crossing) pts.push(m.track.crossing);
   if (m.nearest_imbl && m.nearest_imbl.distance_km < 120) pts.push(m.nearest_imbl.closest);
+  if (m.offshore) pts.push([m.offshore.lon, m.offshore.lat]);
   if (pts.length === 1) {
     map.easeTo({ center: here, zoom: 8.5, duration: 800 });
     return;

@@ -20,6 +20,15 @@ export default function VerdictCard({ v, window }: { v: V; window: string | null
           {v.status === "insufficient_data" && <span className="warn"> · insufficient data</span>}
         </span>
       </div>
+      {v.places?.length === 2 && (
+        <div className="places" title="The worse of the two places decides the verdict">
+          {v.places.map((p) => (
+            <span key={p.where} className={`place l${p.level}`}>
+              {p.where}: <b>{p.label}</b>{p.status === "insufficient_data" && " (no forecast)"}
+            </span>
+          ))}
+        </div>
+      )}
       {v.reasons.length > 0 && (
         <ul className="reasons">{v.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
       )}

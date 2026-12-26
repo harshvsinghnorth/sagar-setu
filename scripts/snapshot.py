@@ -25,9 +25,18 @@ truststore.inject_into_ssl()
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from marine.config import SNAPSHOT_DIR  # noqa: E402
 from marine.fixtures import GULF_OF_MANNAR, HARBOURS  # noqa: E402
+from marine.geo.offshore import offshore_point  # noqa: E402
 from marine.sources.base import cache_read  # noqa: E402
 
 POINTS = {**HARBOURS, "gulf_of_mannar": GULF_OF_MANNAR}
+# The verdict also grades the sea about 30 km out. Without its own copy that place would be
+# answered from the harbour's, which is the mistake it exists to avoid.
+OFFSHORE_POINTS = {
+    f"{name}_offshore": (p.lat, p.lon)
+    for name, at in POINTS.items()
+    if (p := offshore_point(*at)) is not None
+}
+OFFSHORE_SOURCES = ("open_meteo_marine", "open_meteo_weather")
 
 MARINE_VARS = ",".join(
     [
@@ -74,7 +83,7 @@ def point_sources(lat: float, lon: float) -> dict[str, str]:
         "open_meteo_weather": (
             "https://api.open-meteo.com/v1/forecast"
             f"?latitude={lat}&longitude={lon}&hourly={WEATHER_VARS}"
-            "&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC"
+            "&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea"
         ),
         # NOAA VIIRS gap-filled NRT chlorophyll — open fallback for Copernicus BGC.
         "noaa_viirs_chl": griddap(
@@ -97,7 +106,18 @@ GLOBAL_SOURCES = {
 }
 
 
+# All places are fetched side by side, but no server is asked for more than this at a time.
+PER_HOST = 4
+_gates: dict[str, asyncio.Semaphore] = {}
+
+
 async def fetch(client: httpx.AsyncClient, name: str, url: str, out: Path) -> dict:
+    gate = _gates.setdefault(httpx.URL(url).host, asyncio.Semaphore(PER_HOST))
+    async with gate:
+        return await _fetch(client, name, url, out)
+
+
+async def _fetch(client: httpx.AsyncClient, name: str, url: str, out: Path) -> dict:
     t0 = time.perf_counter()
     rec: dict = {"source": name, "url": url, "fetched_at": datetime.now(UTC).isoformat()}
     try:
@@ -120,7 +140,8 @@ async def fetch(client: httpx.AsyncClient, name: str, url: str, out: Path) -> di
         rec["latency_ms"] = round((time.perf_counter() - t0) * 1000)
         rec["error"] = f"{type(e).__name__}: {e}"
     flag = "ok " if rec.get("status") == 200 else "ERR"
-    print(f"  [{flag}] {name:<22} {rec['latency_ms']:>6} ms  {rec.get('error', '')}")
+    where = out.parent.name if out.parent != SNAPSHOT_DIR else "global"
+    print(f"  [{flag}] {where:<24} {name:<20} {rec['latency_ms']:>6} ms  {rec.get('error', '')}")
     return rec
 
 
@@ -196,7 +217,6 @@ async def main() -> None:
     # NOAA CoastWatch returns 403 to the default python-httpx User-Agent.
     headers = {"User-Agent": "Mozilla/5.0 SagarSetu/0.1 (marine decision support; research)"}
     async with httpx.AsyncClient(timeout=90, follow_redirects=True, headers=headers) as client:
-        print("global sources")
         for name, url in GLOBAL_SOURCES.items():
             out = SNAPSHOT_DIR / f"{name}.json"
             backup = out.read_bytes() if out.exists() else None
@@ -205,10 +225,12 @@ async def main() -> None:
             if name == "incois_pfz_lines":
                 rec = _keep_newer_advisory(rec, old, out, backup)
             manifest["global"][name] = _keep_or_recover(rec, old, url, out)
-        for harbour, (lat, lon) in POINTS.items():
-            print(f"{harbour} ({lat}, {lon})")
+
+        async def one_place(harbour: str, lat: float, lon: float) -> None:
             manifest["points"][harbour] = {"lat": lat, "lon": lon, "sources": {}}
             urls = point_sources(lat, lon)
+            if harbour in OFFSHORE_POINTS:
+                urls = {k: urls[k] for k in OFFSHORE_SOURCES}
             tasks = [
                 fetch(client, name, url, SNAPSHOT_DIR / harbour / f"{name}.json")
                 for name, url in urls.items()
@@ -219,6 +241,10 @@ async def main() -> None:
                 manifest["points"][harbour]["sources"][name] = _keep_or_recover(
                     rec, old_src.get(name), urls[name], SNAPSHOT_DIR / harbour / f"{name}.json"
                 )
+
+        await asyncio.gather(
+            *(one_place(h, *at) for h, at in {**POINTS, **OFFSHORE_POINTS}.items())
+        )
     (SNAPSHOT_DIR / "manifest.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
     print(f"\nwrote {SNAPSHOT_DIR / 'manifest.json'}")
 

@@ -32,6 +32,7 @@ from marine.agents.synthesis import RESET
 from marine.config import ROOT, SNAPSHOT_DIR, STATIC_DIR, settings
 from marine.fixtures import HARBOURS, KNOWN_PORTS
 from marine.geo.boundaries import IMBL_TYPES
+from marine.geo.offshore import offshore_point
 from marine.graph import ask_streaming
 from marine.risk.thresholds import TABLE_SOURCE, TABLES, VesselClass
 from marine.sources import gdacs, incois_pfz, sachet
@@ -66,12 +67,16 @@ async def prewarm() -> None:
     s, e = named_window("tomorrow", "morning")
     marine, weather = OpenMeteoMarine(), OpenMeteoWeather()
     for name, (lat, lon) in HARBOURS.items():
-        q = PointQuery(lat=lat, lon=lon, start=s, end=e)
-        for src in (marine, weather):
-            try:
-                await src.fetch(q)
-            except Exception as ex:  # noqa: BLE001
-                log.warning("prewarm: %s %s failed: %s", name, src.name, ex)
+        out = offshore_point(lat, lon)  # also loads the coastline, which the first answer needs
+        for at in ((lat, lon), (out.lat, out.lon) if out else None):
+            if at is None:
+                continue
+            q = PointQuery(lat=at[0], lon=at[1], start=s, end=e)
+            for src in (marine, weather):
+                try:
+                    await src.fetch(q)
+                except Exception as ex:  # noqa: BLE001
+                    log.warning("prewarm: %s %s failed: %s", name, src.name, ex)
     log.info("prewarm: done")
 
 
@@ -268,6 +273,14 @@ def _result_payload(state: dict) -> dict:
             "lon": plan.location.lon,
             "name": plan.location.name,
         }
+        out_at_sea = offshore_point(plan.location.lat, plan.location.lon)
+        if verdict and verdict.places and out_at_sea:
+            m["offshore"] = {
+                "lat": out_at_sea.lat,
+                "lon": out_at_sea.lon,
+                "where": verdict.places[1].where,
+                "label": verdict.places[1].label,
+            }
     if geo:
         # The zone the route goes to is drawn differently from the rest (see MapView).
         dest_rank = geo.route_pfz_rank if geo.route and geo.route.found else None

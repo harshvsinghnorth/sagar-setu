@@ -38,9 +38,13 @@ def live_from_snapshot(monkeypatch, tmp_path):
             )
         if key is None:
             return httpx.Response(404)
+        # Off Kochi the coast is at 76.2 E: a request further west is for the sea 30 km out.
+        lon = request.url.params.get("longitude", "")
+        at_sea = lon.replace(".", "").isdigit() and float(lon) < 76.1
+        point = "kochi_offshore" if at_sea else "kochi"
         return httpx.Response(
             200,
-            json=json.loads((SNAPSHOT_DIR / "kochi" / f"{key}.json").read_text(encoding="utf-8")),
+            json=json.loads((SNAPSHOT_DIR / point / f"{key}.json").read_text(encoding="utf-8")),
         )
 
     monkeypatch.setattr(base, "CACHE_DIR", tmp_path)

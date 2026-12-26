@@ -235,7 +235,7 @@ async def plan_sea_route(ctx: ToolContext, q: RouteQuery) -> RouteSummary:
                 "https://api.open-meteo.com/v1/forecast",
                 nodes,
                 "wind_speed_10m,wind_direction_10m",
-                "&wind_speed_unit=kn",
+                "&wind_speed_unit=kn&cell_selection=sea",
             )
         ),
     )

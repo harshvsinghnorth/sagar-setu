@@ -75,11 +75,25 @@ class ParameterVerdict(BaseModel):
     evidence: list[str] = Field(default_factory=list)
 
 
+LABELS = {Level.GO: "GO", Level.CAUTION: "CAUTION", Level.NO_GO: "DO NOT SAIL"}
+
+
+class PlaceVerdict(BaseModel):
+    """What the engine says about one of the places it graded."""
+
+    where: str  # "near the shore" | "30 km out to sea (W)"
+    label: str  # "GO" | "CAUTION" | "DO NOT SAIL"
+    level: Level
+    status: Literal["verdict", "insufficient_data"]
+
+
 class RiskVerdict(BaseModel):
     level: Level
     status: Literal["verdict", "insufficient_data"]
     vessel_class: VesselClass
     parameters: list[ParameterVerdict]
+    # Filled when two places were graded (`worst_of_places`); the worse one is the verdict.
+    places: list[PlaceVerdict] = Field(default_factory=list)
     reasons: list[str]  # worst first, only CAUTION / NO_GO parameters
     data_gaps: list[str]
     calibration: str = CALIBRATION
@@ -87,7 +101,7 @@ class RiskVerdict(BaseModel):
 
     @property
     def label(self) -> str:
-        return {Level.GO: "GO", Level.CAUTION: "CAUTION", Level.NO_GO: "DO NOT SAIL"}[self.level]
+        return LABELS[self.level]
 
 
 def _band_verdict(
@@ -398,7 +412,11 @@ def evaluate(inputs: RiskInputs, vessel: VesselClass = VesselClass.TRADITIONAL) 
             )
         )
 
-    # -- combine: worst-of wins --------------------------------------------------------------
+    return _combine(params, vessel, t0)
+
+
+def _combine(params: list[ParameterVerdict], vessel: VesselClass, t0: float) -> RiskVerdict:
+    """Worst-of wins over whatever parameters were evaluated."""
     levels = [p.level for p in params if p.level is not None]
     worst = max(levels, default=Level.CAUTION)
     gaps = [f"{p.parameter}: {p.reason}" for p in params if p.status == "missing"]
@@ -419,6 +437,56 @@ def evaluate(inputs: RiskInputs, vessel: VesselClass = VesselClass.TRADITIONAL) 
         parameters=params,
         reasons=reasons,
         data_gaps=gaps,
-        calibration=f"thresholds: {TABLE_SOURCE[vessel.value]}",
+        calibration=TABLE_SOURCE[vessel.value],
         computed_ms=round((time.perf_counter() - t0) * 1000, 3),
     )
+
+
+NEAR_SHORE = "near the shore"
+
+
+def _worse(near: ParameterVerdict, far: ParameterVerdict) -> bool:
+    """Is the far place the one to report for this parameter?"""
+    if near.level is None or far.level is None:
+        return near.level is None and far.level is not None
+    if far.level != near.level:
+        return far.level > near.level
+    if far.value is None or near.value is None:
+        return False
+    lower_is_worse = far.parameter == "visibility"
+    return far.value < near.value if lower_is_worse else far.value > near.value
+
+
+def worst_of_places(
+    near: RiskInputs, far: RiskInputs, where: str, vessel: VesselClass = VesselClass.TRADITIONAL
+) -> RiskVerdict:
+    """Grade two places on the trip and let the worse one decide, parameter by parameter. Each
+    place is evaluated whole, so a steepness is never built from one place's wave and the
+    other's period. A place that lacks wave or wind can never be graded GO, and neither can the
+    trip: not knowing what it is like further out is not the same as it being fine."""
+    t0 = time.perf_counter()
+    a, b = evaluate(near, vessel), evaluate(far, vessel)
+    params: list[ParameterVerdict] = []
+    for pn, pf in zip(a.parameters, b.parameters, strict=True):
+        far_decides = _worse(pn, pf)
+        p = (pf if far_decides else pn).model_copy()
+        if pn.reason != pf.reason:  # identical checks (cyclone, boundary) need no place
+            place = where if far_decides else NEAR_SHORE
+            both = pn.level == pf.level and pn.level not in (None, Level.GO)
+            p.reason += f" — at both places, worst {place}" if both else f" — {place}"
+        params.append(p)
+    v = _combine(params, vessel, t0)
+    v.places = [
+        PlaceVerdict(where=w, label=x.label, level=x.level, status=x.status)
+        for w, x in ((NEAR_SHORE, a), (where, b))
+    ]
+    v.level = max(v.level, a.level, b.level)
+    if (a.status == "insufficient_data") != (b.status == "insufficient_data"):
+        v.status = "insufficient_data"
+        gap, place = (
+            ("near_shore_conditions", NEAR_SHORE)
+            if a.status == "insufficient_data"
+            else ("offshore_conditions", where)
+        )
+        v.data_gaps.append(f"{gap}: no wave or wind forecast {place}")
+    return v

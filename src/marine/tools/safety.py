@@ -10,12 +10,13 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from marine.geo.offshore import offshore_point
 from marine.ledger import EvidenceLedger
-from marine.risk.rules import RiskInputs, RiskVerdict, evaluate
+from marine.risk.rules import RiskInputs, RiskVerdict, evaluate, worst_of_places
 from marine.risk.thresholds import VesselClass
 from marine.tools.context import ToolContext
 from marine.tools.hazards import HazardQuery, check_hazards
-from marine.tools.ocean import PointWindow, SeriesResult, fan_out
+from marine.tools.ocean import OFFSHORE_VARS, PointWindow, SeriesResult, fan_out
 from marine.tools.spatial import HeadingQuery, check_position, predict_boundary_crossing
 from marine.tools.windows import describe_window
 
@@ -67,17 +68,24 @@ def _ids(obs) -> list[str]:
     return [o.id for o in obs]
 
 
-def inputs_from_ledger(ledger: EvidenceLedger, start: datetime, end: datetime) -> RiskInputs:
+def inputs_from_ledger(
+    ledger: EvidenceLedger, start: datetime, end: datetime, names: dict[str, str] | None = None
+) -> RiskInputs:
     """Worst-of over the window: max wave/wind/gust/CAPE, min visibility, the period at the
-    time of the highest wave, any thunderstorm code in the window."""
+    time of the highest wave, any thunderstorm code in the window. `names` reads another
+    place's readings (OFFSHORE_VARS); hazard checks are the same for both places."""
     ev: dict[str, list[str]] = {}
-    hs = ledger.worst("significant_wave_height", start, end)
-    period = ledger.at("wave_period", hs.valid_time) if hs else None
-    wind = ledger.worst("wind_speed", start, end)
-    gust = ledger.worst("wind_gust", start, end)
-    vis = ledger.worst("visibility", start, end, higher_is_worse=False)
-    cape = ledger.worst("cape", start, end)
-    codes = ledger.series("weather_code", start, end)
+
+    def nm(variable: str) -> str:
+        return (names or {}).get(variable, variable)
+
+    hs = ledger.worst(nm("significant_wave_height"), start, end)
+    period = ledger.at(nm("wave_period"), hs.valid_time) if hs else None
+    wind = ledger.worst(nm("wind_speed"), start, end)
+    gust = ledger.worst(nm("wind_gust"), start, end)
+    vis = ledger.worst(nm("visibility"), start, end, higher_is_worse=False)
+    cape = ledger.worst(nm("cape"), start, end)
+    codes = ledger.series(nm("weather_code"), start, end)
     storm = next((o for o in codes if int(o.value) in (95, 96, 99)), None)
     code_obs = storm or (max(codes, key=lambda o: o.value) if codes else None)
     for k, o in (
@@ -153,10 +161,17 @@ def merge_route_conditions(inputs: RiskInputs, ledger: EvidenceLedger, ids: list
 
 def assess_sailing_risk(ctx: ToolContext, q: RiskQuery) -> RiskVerdict:
     """Deterministic verdict from whatever is already in the ledger for the window.
-    Call the fetch tools (or `safety_briefing`) first."""
+    Call the fetch tools (or `safety_briefing`) first.
+
+    Two places are graded and the worse one decides: the position itself and a point about
+    30 km out to sea. A planned route replaces that second place with the sea it actually
+    crosses. A position already at sea is graded on its own."""
     inputs = inputs_from_ledger(ctx.ledger, q.start, q.end)
+    out = None
     if q.route_obs:
         merge_route_conditions(inputs, ctx.ledger, q.route_obs)
+    else:
+        out = offshore_point(q.lat, q.lon)
     pos = check_position(ctx, q)
     inputs.outside_indian_waters = pos.status.zone == "outside_india"
     inputs.boundary_name = pos.status.nearest_imbl.name if pos.status.nearest_imbl else None
@@ -172,7 +187,19 @@ def assess_sailing_risk(ctx: ToolContext, q: RiskQuery) -> RiskVerdict:
             inputs.evidence["boundary"] += _ids(cr.observations)
     cyclone_status(ctx)
     lightning_status(ctx)
-    return evaluate(inputs, q.vessel)
+    if out is None:
+        return evaluate(inputs, q.vessel)
+    far = inputs_from_ledger(ctx.ledger, q.start, q.end, OFFSHORE_VARS)
+    # The boundary is a matter of where the boat is and how it is heading, not of the sea.
+    for f in (
+        "outside_indian_waters",
+        "boundary_name",
+        "boundary_crossing_min",
+        "boundary_horizon_min",
+    ):
+        setattr(far, f, getattr(inputs, f))
+    far.evidence["boundary"] = inputs.evidence["boundary"]
+    return worst_of_places(inputs, far, out.label, q.vessel)
 
 
 class SafetyBriefing(BaseModel):

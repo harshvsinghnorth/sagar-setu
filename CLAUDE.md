@@ -160,14 +160,20 @@ half-life and the interface should show that it knows.
 
 ## Risk thresholds
 
-Starting values for small craft. **Calibrate against INCOIS's published small-craft warning
-criteria and cite that calibration** — replace these numbers with sourced ones as soon as
-someone finds the official document.
+Traditional craft (< 12 m). The do-not-sail limits for waves and wind are sourced: FAO design
+category C (2 m, Beaufort 6). Motorised and mechanised craft use IMD's fishermen's-warning wind
+(45 km/h, 24.3 kt). Citations with page numbers are in `src/marine/risk/thresholds.py`. The caution
+lines and everything else in this table are our own choice. INCOIS's Boat Safety Index formula is
+still not public; replace ours if it is ever obtained.
+
+**Two places, the worse one decides:** the harbour point and the sea about 30 km out
+(`src/marine/geo/offshore.py`). A planned route replaces the second place with the sea it crosses.
+Never having looked further out is not GO.
 
 | Parameter | Go | Caution | Do not sail |
 |---|---|---|---|
-| Significant wave height | < 1.5 m | 1.5 – 2.5 m | > 2.5 m |
-| Sustained wind | < 19 kt | 19 – 27 kt | > 27 kt |
+| Significant wave height | < 1.5 m | 1.5 – 2.0 m | ≥ 2.0 m |
+| Sustained wind | < 19 kt | 19 – 23.3 kt | ≥ 23.3 kt |
 | Sea steepness (Hs/T²) | low | short-period swell | breaking-sea regime |
 | Lightning proximity | none < 50 km | 50–100 km closing | any strike < 50 km |
 | Cyclone cone of uncertainty | no intersect | intersect 72–120 h | intersect < 48 h |

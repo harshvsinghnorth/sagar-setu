@@ -259,7 +259,15 @@ async def test_offline_safety_answer_in_the_askers_language(network_down, q, lan
     assert ans.verification.ok, ans.verification.unsupported
     assert ans.degradation  # rule 3: the answer says it is from the snapshot
     # The fixed English formats were all translated.
-    for english in ("threshold", "Data note", "Not available", "craft off"):
+    for english in (
+        "threshold",
+        "Data note",
+        "Not available",
+        "craft off",
+        "checked in two places",
+        "out to sea",
+        "near the shore",
+    ):
         assert english not in ans.text, english
 
 
@@ -290,7 +298,7 @@ def test_localised_lines_keep_every_number():
         verdict_status="verdict",
         vessel="traditional",
         reasons=[
-            "wind 28.5 kt ≥ no-go threshold 27 kt; gusts to 33.1 kt reach the no-go threshold",
+            "wind 28.5 kt ≥ no-go threshold 23.3 kt; gusts to 33.1 kt reach the no-go threshold",
             "visibility 1.4 km ≤ no-go threshold 2 km",
             "current heading crosses Sri Lanka - India in 42 min",
         ],
@@ -299,10 +307,42 @@ def test_localised_lines_keep_every_number():
             "position: inside India's EEZ; nearest maritime boundary: Sri Lanka - India "
             "(Sri Lanka) 14.6 km to the ESE"
         ],
-        allowed_numbers={28.5, 27, 33.1, 1.4, 2, 42, 1.12, 14.6, 5, 12, 20},
+        allowed_numbers={28.5, 23.3, 33.1, 1.4, 2, 42, 1.12, 14.6, 5, 12, 20},
     )
     text = localized_template(b)
     assert verify(text, b).ok
-    for n in ("28.5", "27", "33.1", "1.4", "42", "1.12", "14.6"):
+    for n in ("28.5", "23.3", "33.1", "1.4", "42", "1.12", "14.6"):
         assert n in text
     assert "threshold" not in text and "nearest maritime boundary" not in text
+
+
+@pytest.mark.parametrize("lang", ["ta", "hi", "ml"])
+def test_both_places_are_named_in_the_askers_language(lang):
+    b = Brief(
+        intent=Intent.SAFETY,
+        language=lang,
+        location="Kochi",
+        window="Sat 26 Dec 05:00–12:00 IST",
+        verdict="DO NOT SAIL",
+        verdict_status="verdict",
+        vessel="traditional",
+        places=(
+            "checked in two places: near the shore — GO; 30 km out to sea (WSW) — DO NOT SAIL; "
+            "the worse one decides"
+        ),
+        offshore="30 km out to sea (WSW): waves 2.1 m (period 8.05 s), wind 21 kt, gusts 26.4 kt",
+        reasons=[
+            "wave_height 2.1 m ≥ no-go threshold 2 m — 30 km out to sea (WSW)",
+            "wind 21 kt ≥ caution threshold 19 kt — at both places, worst 30 km out to sea (WSW)",
+            "visibility 4 km ≤ caution threshold 5 km — near the shore",
+        ],
+        conditions=["wave height 1.4 m [obs_1; x]"],
+        allowed_numbers={30, 2.1, 2, 8.05, 21, 19, 26.4, 4, 5, 1.4, 12, 26},
+    )
+    text = localized_template(b)
+    assert verify(text, b).ok, verify(text, b).unsupported
+    for n in ("30", "2.1", "8.05", "21", "26.4", "1.4"):
+        assert n in text
+    # Only the bracketed verdict and compass codes, the place name and the date stay in English.
+    for english in ("shore", "out to sea", "places", "waves", "worst", "decides", "threshold"):
+        assert english not in text, english

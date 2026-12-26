@@ -35,6 +35,10 @@ const LABEL: Record<string, string> = {
   lightning_warning_distance_km: "nearest lightning warning",
   lightning_strikes: "lightning strike locations", lightning_warnings: "official lightning warnings",
   cyclone: "cyclone check",
+  offshore_wave_height: "wave height, out at sea", offshore_wave_period: "wave period, out at sea",
+  offshore_wind_speed: "wind, out at sea", offshore_wind_gust: "gusts, out at sea",
+  offshore_visibility: "visibility, out at sea", offshore_weather_code: "weather code, out at sea",
+  offshore_cape: "CAPE, out at sea", offshore_conditions: "conditions further out at sea",
 };
 
 export default function Ledger({ result, highlight }: { result: AskResult; highlight: Set<string> }) {

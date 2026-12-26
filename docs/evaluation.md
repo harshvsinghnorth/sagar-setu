@@ -2,6 +2,11 @@
 
 *Generated 2026-09-22T09:48 UTC by `scripts/eval_report.py`. Raw numbers: `data/eval/backtest.json`.*
 
+> **These figures belong to the limits used until 25 December 2026** (do not sail at 2.5 m waves or
+> 27 kt wind) and to one place, the harbour point. The live system now uses 2.0 m and 23.3 kt for
+> small boats and also grades the sea about 30 km out. The page is kept as it was submitted;
+> running the script again replaces it with figures for the new limits.
+
 ## What is being measured, honestly
 
 The question a reviewer asks is: *when the system says "do not go out tomorrow morning", how often is it right?* Sagar Setu does not forecast the sea itself — it applies published small-craft thresholds to government and open forecasts. So the verdict can be wrong for two reasons: the forecast was wrong, or the threshold was. This evaluation measures both together, the way the fisherman experiences them.

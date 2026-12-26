@@ -277,7 +277,7 @@ def _brief(**kw) -> Brief:
         intent=Intent.SAFETY,
         language="en",
         location="Kochi",
-        allowed_numbers={1.02, 5.9, 4.78, 5.0, 1.5, 2.5, 19.0, 27.0, 42.1, 228.0},
+        allowed_numbers={1.02, 5.9, 4.78, 5.0, 1.5, 2.0, 19.0, 23.3, 42.1, 228.0},
         **kw,
     )
 
@@ -288,8 +288,61 @@ def test_verify_accepts_ledger_numbers_and_roundings():
 
 
 def test_verify_rejects_a_number_not_in_the_ledger():
-    v = verify("Waves 1.02 m and wind 23 kt.", _brief())
-    assert not v.ok and v.unsupported == ["23"]
+    v = verify("Waves 1.02 m and wind 26 kt.", _brief())
+    assert not v.ok and v.unsupported == ["26"]
+
+
+@pytest.mark.parametrize(
+    "text, bad",
+    [
+        ("Waves 4.7 m.", ["4.7 m"]),  # the brief has 4.7 kt of wind
+        ("Wind 41 kt.", ["41 kt"]),  # …and a zone 41.3 km away
+        ("அலை 4.7 மீ, காற்று 41 நாட்.", ["4.7 m", "41 kt"]),
+        ("लहरें 4.7 मीटर, हवा 41 नॉट।", ["4.7 m", "41 kt"]),
+        ("തിര 4.7 മീറ്റർ, കാറ്റ് 41 നോട്ട്.", ["4.7 m", "41 kt"]),
+        ("Waves 1.02 metres, wind 4.7 knots, zone 41 km.", []),
+        ("அலை 1.02 மீ, காற்று 4.7 நாட், 41.3 கி.மீ தொலைவில் 3 மீன்பிடி மண்டலங்கள்.", []),
+    ],
+)
+def test_verify_rejects_a_real_number_given_the_wrong_unit(text, bad):
+    b = _brief(
+        conditions=["wave height 1.02 m [obs_0001]", "wind 4.7 kt [obs_0002]"],
+        pfz=["PFZ #1: 41.3 km WSW (bearing 237°) from Kochi"],
+    )
+    b.allowed_numbers |= {4.7, 41.3}
+    assert verify(text, b).unsupported == bad
+
+
+@pytest.mark.parametrize(
+    "language, text, ok",
+    [
+        ("ta", "CAUTION. கடலில் அலை அதிகம்.", True),
+        ("ta", "കടലിൽ പോകുമ്പോൾ രണ്ട് സ്ഥലങ്ങൾ നോക്കിയിട്ടുണ്ട്.", False),  # Malayalam
+        ("ta", "CAUTION. കടലിൽ போகும்போது கவனமாக இருக்க வேண்டும்.", False),  # the two mixed
+        ("hi", "समुद्र में न जाएँ।", True),
+        ("mr", "समुद्रात जाऊ नका।", True),
+        ("bn", "সমুদ্রে যাবেন না।", True),  # the danda sits in the Devanagari block
+        ("en", "Do not sail.", True),
+        ("en", "समुद्र में न जाएँ।", False),
+    ],
+)
+def test_verify_rejects_a_reply_in_another_script(language, text, ok):
+    b = _brief(verdict="CAUTION")
+    b.language = language
+    assert verify(text, b).ok is ok
+
+
+async def test_a_reply_in_the_wrong_language_falls_back_to_the_askers_own(live_from_snapshot):
+    class Malayalam(FakeLLM):
+        async def stream(self, system, user, *, max_tokens=1024):
+            self.calls += 1
+            yield "കടലിൽ പോകുമ്പോൾ രണ്ട് സ്ഥലങ്ങൾ നോക്കിയിട്ടുണ്ട്."
+
+    llm = Malayalam()
+    out = await ask("நாளை காலை கொச்சியில் இருந்து போகலாமா?", llm=llm, ctx=ToolContext())
+    ans = out["answer"]
+    assert llm.calls == 2 and ans.source == "template_fallback"
+    assert ans.language == "ta" and ans.verification.ok
 
 
 def test_verify_ignores_dates_times_and_small_counts():
@@ -298,8 +351,10 @@ def test_verify_ignores_dates_times_and_small_counts():
 
 
 def test_verify_handles_devanagari_and_tamil_digits():
-    assert verify("अलैगल् १.०२ m", _brief()).ok
-    assert not verify("अलैगल् ३.५ m", _brief()).ok
+    b = _brief()
+    b.language = "hi"
+    assert verify("अलैगल् १.०२ m", b).ok
+    assert not verify("अलैगल् ३.५ m", b).ok
 
 
 def test_verify_catches_english_contradiction_of_no_go():

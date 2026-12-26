@@ -10,6 +10,13 @@ Conventions used in this log:
 
 ---
 
+**The log has two parts.** Part 1 is semester 1 (Steps 0 to 47, September to December 2026).
+Part 2 is semester 2 (Step 48 onwards) and opens with a summary in plain words.
+
+---
+
+# Part 1 · Semester 1
+
 ## Day 1 — 2026-09-15
 
 ### Step 0 · Read the brief
@@ -1597,7 +1604,70 @@ what-to-say-if-it-breaks table keyed to who speaks.
 Test counts land at 23 / 54 / 32 / 48. Left uneven and flagged in the document rather than
 massaged: A's layer is network I/O, exercised through the tools rather than directly.
 
-### Step 48 · Semester 2: ways around the data we will not be given (2026-12-25)
+---
+
+# Part 2 · Semester 2
+
+Work done after the semester 1 submission. The project is the same one, being improved. This page
+is the summary; the steps after it hold the details.
+
+## Summary so far
+
+| Step | What we did | State |
+|---|---|---|
+| 48 | Tested free sources to replace the INCOIS, IMD and buoy data we will not get | done |
+| 49 | Compared the wave forecast with satellite measurements over 13 months | done |
+| 50 | Found published safety limits, and a mistake in how wind was read | done |
+| 51 | Rebuilt the safety engine: new limits, two places checked, wind mistake fixed | done |
+
+## The three ideas, in plain words
+
+### Checking the forecast (Steps 48 and 49)
+
+**Forecast of what?** Wave height. When someone asks about tomorrow morning, the app takes
+tomorrow's wave height from Open-Meteo, a free weather service. We do not make that forecast
+ourselves. If it is wrong, our GO or DO NOT SAIL is wrong too, so we needed to know how good it is.
+
+**How it was checked.** Some satellites measure the real wave height as they pass over the sea.
+For each pass near our five harbours, we took two numbers for the same place and time: what the
+forecast had said the day before, and what the satellite measured.
+
+**Result.** 1,376 comparisons. On average the forecast was off by 0.14 m, about the width of a
+hand. The sea was really 2 m or more 146 times, and the forecast had said so the day before 123
+times. The worst miss was Port Blair on 21 August 2026: forecast 1.74 m, measured 2.36 m.
+
+### Two places (Step 51)
+
+**The problem.** The app used to look at the sea at one point, right beside the harbour. That water
+is sheltered by the land and is usually calmer. A fisherman does not stay there. The app could say
+GO because the harbour was calm while the sea further out was rough.
+
+**The fix.** The app now looks at two points: beside the harbour, and about 30 km out to sea. The
+worse one decides. Port Blair, morning of 26 December 2026: near the shore GO, 30 km out CAUTION,
+so the answer is CAUTION.
+
+The 30 km is our own choice, not a figure from a document.
+
+### The wind mistake (Steps 50 and 51)
+
+**The problem.** A weather service divides the map into squares and gives one wind value for each.
+A harbour sits on the coast, so one square near it is mostly land and the next is mostly sea. We
+were being given the land square. Wind is weaker over land, because trees, hills and buildings slow
+it down, so the app thought the wind was lighter than it was. Off Veraval, June to August, we were
+reading 11.3 knots on average. The satellites measured 16.4.
+
+**The fix.** The app now always asks for the sea square, and the point 30 km out adds the stronger
+wind found further from land.
+
+## What comes next
+
+- **Agreed:** thunder reports from coastal airports, then border alerts from the phone's own GPS.
+- **Suggested, not decided:** online hosting so that phones can open the app, follow-up questions,
+  and a limit on how far away the offline data may come from.
+
+## The steps in detail
+
+### Step 48 · Ways around the data we will not be given (2026-12-25)
 
 Assumption from here on: INCOIS criteria, IMD feeds and INCOIS/NIOT buoy data will not be
 granted. Each open alternative below was called, not just read about.
@@ -1675,3 +1745,116 @@ This replaces the pilot's 39 of 49.
   columns, which was being reported as a failed read. All 7 such reads were re-run: empty.
 - *Guarded:* a timestamp with no zone is read as UTC; Python would otherwise use the laptop's
   zone and shift every comparison by 5½ hours.
+
+### Step 50 · Safety limits: sources found, and a wind bug (2026-12-25) — nothing changed yet
+
+**Sourced limits, read in the original documents (PDF page numbers).**
+
+- FAO 2025, *Guidelines for the seaworthiness and safety inspection of small fishing vessels*
+  (doi 10.4060/cd4894en), p. 24: most small fishing vessels in coastal waters should be of
+  design category C; p. 26: boats of 9–12 m must comply with C. Category C is significant wave
+  height up to 2 m and Beaufort 6 (12 m/s, 23.3 kt), same as FAO/ILO/IMO 2012, p. 14.
+- IMD cyclone FAQ, question 78, p. 38: a fishermen's warning is issued for wind above 45 km/h
+  (24.3 kt), squally weather (> 20 kt with rain), gales, or waves of 4 m and more. The IMD
+  Forecasters' Guide, p. 24, gives the same 45 km/h. It makes no exception for larger boats.
+- So the traditional limit (2.5 m, 27 kt) is looser than both sources, and the wind limits for
+  the larger classes (30 and 34 kt) are looser than IMD's. No source found for our CAUTION
+  lines or for the 3.0 / 3.5 m wave limits of larger boats; those fall between category C's
+  2 m and category B's 4 m.
+
+**Effect of 2.0 m / 23.3 kt, day-ahead, 1980 mornings, same data points as today:** DO NOT SAIL
+37 → 101; 64 of those were CAUTION, none was GO. Against the satellites a 2.0 m line catches 61
+of 61 seas ≥ 2.5 m (45 today). 14 of its 137 warnings were for seas measured under 2.0 m, none
+under 1.5 m.
+
+**Bug: verdict wind is read from a land cell at all five harbours.** `sources/open_meteo.py`
+sends no `cell_selection`, and the forecast API then prefers land. Jun–Aug 2026, mean wind in kt,
+all hours for the forecasts and passes within 75 km for the satellites:
+
+| | used now | about 30 km out | satellites |
+|---|---|---|---|
+| Kochi | 4.8 | 8.9 | 8.0 |
+| Veraval | 11.3 | 16.6 | 16.4 |
+| Chennai | 6.0 | 12.4 | 12.4 |
+| Paradip | 8.5 | 14.1 | 13.6 |
+| Port Blair | 9.5 | 16.6 | 15.4 |
+
+`cell_selection=sea` at the harbour closes only part of the gap. Waves come from a sea cell but
+beside the harbour, and are 0.3–0.5 m lower than 30 km out.
+
+**Effect on verdicts, Jun–Aug, 460 mornings, wave, steepness and wind only:**
+
+| | GO | CAUTION | DO NOT SAIL |
+|---|---|---|---|
+| today | 240 | 188 | 32 |
+| read 30 km out, today's limits | 149 | 251 | 60 |
+| read 30 km out, 2.0 m / 23.3 kt | 149 | 158 | 153 |
+
+91 mornings that say GO today would not, 30 km out. The verdict is right for the water beside
+the harbour and too optimistic for a boat that goes further. The published backtest compares
+like with like at the harbour point, so it could not show this.
+
+### Step 51 · The safety engine: sourced limits, and two places instead of one (2026-12-25)
+
+The three changes proposed after Step 50, approved and built.
+
+**Limits** (`risk/thresholds.py`, citations with page numbers in its docstring). Small boats: DO
+NOT SAIL at 2.0 m or 23.3 kt (was 2.5 m, 27 kt), FAO design category C. Larger boats: DO NOT SAIL
+at 24.3 kt (was 30 and 34), IMD's fishermen's warning; CAUTION from 19 kt; wave limits unchanged.
+Every verdict now names what is cited and what is our own choice. "Provisional" is gone.
+
+**Two places** (`geo/offshore.py`, `risk/rules.py: worst_of_places`). The engine grades the harbour
+point and the sea about 30 km out, and the worse one decides, parameter by parameter.
+
+- *The point* is computed for any position: the open water farthest from land on a 30 km circle,
+  inside the Indian EEZ, reachable without crossing land. All 1,244 known harbours and landing
+  centres: 1,228 at 30 km, 6 at 20 km, 2 at 60 km (far up creeks), 8 are islands already at sea.
+  **30 km is our own choice, not a cited figure.**
+- *Each place is evaluated whole*, so a steepness never mixes one place's wave with the other's
+  period. Far readings enter the ledger as `offshore_*`.
+- *Not knowing is not GO:* no forecast for the far place caps the verdict at CAUTION and says so.
+- *A planned route* replaces the 30 km point with the sea it crosses. A boat already 15 km from
+  land is graded where it is.
+- The answer, the verdict card and the map all show both places, in English, Tamil, Hindi and
+  Malayalam. **The new wording needs the same native-speaker review as the rest.**
+
+**Wind bug from Step 50 fixed:** all wind requests now ask for a sea cell.
+
+**Effect, Jun–Aug 2026, day ahead, traditional craft, real engine, 460 mornings** (waves,
+steepness, wind and gusts only):
+
+| | GO | CAUTION | DO NOT SAIL |
+|---|---|---|---|
+| before | 236 | 192 | 32 |
+| now | 143 | 154 | 163 |
+
+No morning became milder. 93 of the 236 GO mornings no longer are, 7 of them now DO NOT SAIL.
+Veraval goes from 26 to 77 of 92. (Step 50 estimated 149/158/153 with hand-picked points and no
+gusts.)
+
+**Satellite check re-scored at 2.0 m** (`docs/evaluation-satellite.md`): 123 of 146 seas ≥ 2.0 m
+caught (84.2 %, 95 % interval 76.1–90.9), 14 false alarms, 1 miss forecast as GO. All 61 seas
+≥ 2.5 m now get a warning; 45 did before. The 2.4 m trial is dropped, the sourced limit settles it.
+
+**Two gaps in the answer checker, found while testing.**
+
+- *Units.* It accepted "waves 4.7 m, wind 41 kt" because the ledger held a wind of 4.7 kt and a
+  zone 41 km away. A number written with m, km, kt or s must now be in the evidence in that unit.
+- *Language.* The smaller fallback model answered a Tamil question in Malayalam. A reply containing
+  another Indian script is now rejected; the retry, then the built-in answer, take over.
+
+**Offline data** refreshed, with six new offshore points: without their own copy, the far place
+would fall back to the harbour's calmer one. The script now fetches side by side: 32 s, was 8 min.
+
+**Left as they were:** `docs/evaluation.md` keeps its submitted figures, with a note that they
+belong to the old limits and one place. The semester 1 documents still quote 2.5 m and 27 kt.
+
+**Noticed, not changed**
+
+- Offline at a harbour with no stored copy, the nearest one is used however far: Kakinada was
+  answered GO from Chennai's data, 496 km away. The ledger shows the distance; the answer only says
+  "snapshot".
+- The model can leave out a reason. Asked in Tamil about heading 90° from Rameswaram, it omitted the
+  border crossing in 94.5 min. The verdict card showed it, in English.
+
+275 tests pass, lint and type check clean, checked in the browser in English and Tamil.

@@ -185,8 +185,10 @@ def main() -> None:
         "and the gap is the forecast model's own error near the coast, which is published by ECMWF and "
         "Copernicus for their wave products.",
         "- For the wave forecast against independent satellite measurements, see [evaluation-satellite.md](evaluation-satellite.md).",
-        "- The thresholds are still the provisional starting values. If INCOIS's published criteria "
-        "differ, the base rates change and this report is regenerated with one command.",
+        "- The do-not-sail limits for small boats are FAO design category C; the caution limits are our "
+        "own choice (sources in `src/marine/risk/thresholds.py`).",
+        "- This scores one place, the harbour point. The live verdict also grades the sea about 30 km "
+        "out and takes the worse of the two.",
         "- Lightning and cyclone parameters are absent from both prediction and truth (no IMD feed), so "
         "this evaluation says nothing about them.",
         "",

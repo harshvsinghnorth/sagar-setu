@@ -74,26 +74,26 @@ def test_missing_forecast_drops_the_case():
 
 
 def test_scoring_uses_the_engines_own_wave_band():
-    assert (WAVE_BAND.caution, WAVE_BAND.no_go) == (1.5, 2.5)
-    m = score_lead([make_pass(2.6, 2.7), make_pass(2.6, 2.4), make_pass(1.0, 1.0)], lead=1)
+    assert (WAVE_BAND.caution, WAVE_BAND.no_go) == (1.5, 2.0)
+    m = score_lead([make_pass(2.1, 2.2), make_pass(2.1, 1.9), make_pass(1.0, 1.0)], lead=1)
     assert (m.no_go.hits, m.no_go.misses, m.no_go.correct_negatives) == (1, 1, 1)
     assert m.confusion["NO_GO"]["CAUTION"] == 1
 
 
 def test_an_earlier_warning_moves_the_forecast_side_only():
-    early = Band(caution=1.5, no_go=2.4)
-    (missed,) = to_cases([make_pass(2.6, 2.45)], 1)
-    (caught,) = to_cases([make_pass(2.6, 2.45)], 1, early)
+    early = Band(caution=1.5, no_go=1.9)
+    (missed,) = to_cases([make_pass(2.1, 1.95)], 1)
+    (caught,) = to_cases([make_pass(2.1, 1.95)], 1, early)
     assert (missed.forecast_level, caught.forecast_level) == (Level.CAUTION, Level.NO_GO)
-    # A sea measured at 2.45 m is still below the engine's limit: warning on it is a false alarm.
-    (calm,) = to_cases([make_pass(2.45, 2.45)], 1, early)
+    # A sea measured at 1.95 m is still below the engine's limit: warning on it is a false alarm.
+    (calm,) = to_cases([make_pass(1.95, 1.95)], 1, early)
     assert (calm.truth_level, calm.forecast_level) == (Level.CAUTION, Level.NO_GO)
 
 
 def test_interval_resamples_weeks_and_brackets_the_rate():
     # Four rough weeks: three fully caught, one fully missed.
     ps = [
-        make_pass(2.8, 2.2 if w == 3 else 2.8, t=T0 + timedelta(weeks=w, hours=h))
+        make_pass(2.8, 1.8 if w == 3 else 2.8, t=T0 + timedelta(weeks=w, hours=h))
         for w in range(4)
         for h in range(5)
     ]

@@ -1,32 +1,32 @@
-"""Risk thresholds per vessel class.
+"""Risk thresholds per vessel class, and where each number comes from.
 
-CALIBRATION STATUS — provisional. The traditional-craft numbers are the starting values from
-CLAUDE.md. They must be replaced with INCOIS's published small-craft / high-wave alert
-criteria and IMD's fishermen-warning criteria as soon as someone finds the official
-documents, and the citation recorded here. Until then every verdict carries
-`calibration="provisional"` so the UI can say so.
+CALIBRATION STATUS (2026-12-25) — the DO NOT SAIL limits for waves on small boats and for wind on
+every boat come from published documents, read in the originals. The CAUTION lines, and the wave
+limits for boats over 12 m, are still our own choice. Page numbers are PDF pages.
 
-Known reference points to check against when calibrating (from memory, unverified):
-- IMD issues a "fishermen warning" when sustained wind is expected to reach ~45 km/h (24 kt).
-- INCOIS High Wave Alert is issued for significant wave height around 3 m and above.
+Small boats (traditional, < 12 m): 2.0 m waves, 23.3 kt wind
+    FAO 2025, *Guidelines for the seaworthiness and safety inspection of small fishing vessels*,
+    doi 10.4060/cd4894en, p. 24: most small fishing vessels in coastal waters should be of design
+    category C; p. 26: boats of 9–12 m must comply with it. Category C is a significant wave
+    height up to 2 m and Beaufort 6, 12 m/s = 23.3 kt (also FAO/ILO/IMO 2012, *Safety
+    recommendations for decked fishing vessels of less than 12 metres*, p. 14).
+    This is the limit for a sound boat built to category C. An open canoe may be good for less.
 
-The calibration target, located 2026-10-11 while writing the literature review:
-INCOIS **Small Vessel Advisory and Forecast Services (SVAS)**, which publishes a *Boat
-Safety Index* for exactly this problem — potential vessel-overturning zones, ten days
-ahead. https://incois.gov.in/portal/osf/SVA_overview.jsp
+Larger boats (motorised, mechanised): 24.3 kt wind
+    IMD, *Cyclone FAQ*, question 78, p. 38: fishermen are warned not to put out for wind above
+    45 km/h (24.3 kt); the IMD *Forecasters' Guide*, p. 24, gives the same figure. IMD makes no
+    exception for larger boats, so neither do we.
 
-What SVAS confirms about our parameter choice:
-- BSI is computed from significant wave height, **wave steepness**, **directional spread**
-  and the rapid development of wind sea — so steepness belongs in the table, and we are
-  missing directional spread entirely (Open-Meteo does not expose it; Copernicus does).
-- Advisories are issued per **beam width**: < 4 m, 6 m, 7 m. Our vessel classes are keyed
-  on *length* (< 12 m / 12-20 m / > 20 m). Beam is the better discriminator for capsizing;
-  worth revisiting once we can ask the user for it.
-- An INCOIS small-craft presentation notes capsizing is "not a phase-averaged phenomenon",
-  which is the argument for a threshold table rather than a fitted model.
+Our own choice, no source
+    - Every CAUTION line. 19 kt sits near the 36 km/h at which IMD calls rain "squally weather".
+    - 3.0 m and 3.5 m waves for larger boats. They lie between category C (2 m) and category B
+      (4 m); 4 m is also the wave height at which IMD warns all fishermen.
+    - Steepness, visibility, lightning and cyclone bands (project specification, CLAUDE.md).
 
-What is still missing: SVAS publishes no numeric BSI thresholds or formula, so this
-remains provisional. Obtaining those numbers is tracked as an outstanding blocker.
+Still missing: INCOIS **Small Vessel Advisory and Forecast Services** publishes a Boat Safety Index
+for exactly this problem (https://incois.gov.in/portal/osf/SVA_overview.jsp), built on wave height,
+steepness, directional spread and beam width, but gives no formula or limits. Beam (< 4 m, 6 m,
+7 m) separates boats that capsize better than the length our classes use.
 """
 
 from __future__ import annotations
@@ -34,19 +34,22 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import IntEnum, StrEnum
 
-CALIBRATION = (
-    "provisional — CLAUDE.md starting values, not yet calibrated against INCOIS/IMD criteria"
-)
+CALIBRATION = "DO NOT SAIL limits from FAO and IMD documents; CAUTION limits are our own choice"
 
-# Where each table came from. Only the traditional-craft numbers come from the project
-# specification (CLAUDE.md, "Risk thresholds"); the spec asks for three tables but gives
-# numbers for one. The motorised and mechanised tables are OUR EXTRAPOLATION — each limit
-# stepped up for a larger hull (+0.5 m waves, +3–4 kt wind per class) — with no source behind
-# them at all. Shown to the user and to reviewers so nobody mistakes them for a citation.
+# Shown under every verdict and served by /health, so nobody mistakes our choices for citations.
 TABLE_SOURCE: dict[str, str] = {
-    "traditional": "project specification (CLAUDE.md) starting values — provisional",
-    "motorised": "our extrapolation from the traditional table — unsourced",
-    "mechanised": "our extrapolation from the traditional table — unsourced",
+    "traditional": (
+        "DO NOT SAIL at 2 m waves or 23.3 kt wind is FAO design category C for small fishing "
+        "boats (FAO 2025). The CAUTION limits are our own choice."
+    ),
+    "motorised": (
+        "DO NOT SAIL at 24.3 kt wind is IMD's fishermen's warning (45 km/h). The wave limits "
+        "and CAUTION limits are our own choice."
+    ),
+    "mechanised": (
+        "DO NOT SAIL at 24.3 kt wind is IMD's fishermen's warning (45 km/h). The wave limits "
+        "and CAUTION limits are our own choice."
+    ),
 }
 
 
@@ -110,8 +113,8 @@ class Thresholds:
 
 TABLES: dict[VesselClass, Thresholds] = {
     VesselClass.TRADITIONAL: Thresholds(
-        wave_height_m=Band(caution=1.5, no_go=2.5),
-        wind_kt=Band(caution=19.0, no_go=27.0),
+        wave_height_m=Band(caution=1.5, no_go=2.0),
+        wind_kt=Band(caution=19.0, no_go=23.3),
         steepness=Band(caution=0.04, no_go=0.06),
         visibility_km=Band(caution=5.0, no_go=2.0, lower_is_worse=True),
         lightning_km=Band(caution=100.0, no_go=50.0, lower_is_worse=True),
@@ -119,7 +122,7 @@ TABLES: dict[VesselClass, Thresholds] = {
     ),
     VesselClass.MOTORISED: Thresholds(
         wave_height_m=Band(caution=2.0, no_go=3.0),
-        wind_kt=Band(caution=22.0, no_go=30.0),
+        wind_kt=Band(caution=19.0, no_go=24.3),
         steepness=Band(caution=0.045, no_go=0.07),
         visibility_km=Band(caution=5.0, no_go=2.0, lower_is_worse=True),
         lightning_km=Band(caution=100.0, no_go=50.0, lower_is_worse=True),
@@ -127,7 +130,7 @@ TABLES: dict[VesselClass, Thresholds] = {
     ),
     VesselClass.MECHANISED: Thresholds(
         wave_height_m=Band(caution=2.5, no_go=3.5),
-        wind_kt=Band(caution=27.0, no_go=34.0),
+        wind_kt=Band(caution=19.0, no_go=24.3),
         steepness=Band(caution=0.05, no_go=0.08),
         visibility_km=Band(caution=5.0, no_go=2.0, lower_is_worse=True),
         lightning_km=Band(caution=100.0, no_go=50.0, lower_is_worse=True),

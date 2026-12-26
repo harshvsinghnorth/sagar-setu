@@ -15,7 +15,6 @@ import json
 import sys
 import time
 from collections import Counter
-from datetime import date
 from pathlib import Path
 from statistics import fmean
 
@@ -39,25 +38,36 @@ from marine.eval.satellite import (  # noqa: E402
     to_cases,
 )
 from marine.fixtures import HARBOURS  # noqa: E402
-from marine.risk.thresholds import Band  # noqa: E402
 
 CSV = EVAL_DIR / "satellite_passes.csv"
 RAW = EVAL_DIR / "satellite.json"
 OUT = ROOT / "docs" / "evaluation-satellite.md"
 START, END = "2025-11-20", "2026-12-20"
 
-# The first look at this data (BUILD_LOG Step 48) covered these dates and suggested warning at
-# 2.4 m. That idea may only be judged on the other dates.
-EXPLORED = ((date(2026, 6, 1), date(2026, 8, 31)), (date(2026, 10, 1), date(2026, 12, 20)))
-EARLY_WARNING_M = 2.4
+# The limit before 2026-12-25, a starting value with no source (BUILD_LOG Step 51).
+OLD_LIMIT_M = 2.5
 
 
 def pct(x: float | None) -> str:
     return "—" if x is None else f"{100 * x:.1f}%"
 
 
-def explored(p: Pass) -> bool:
-    return any(a <= p.time.date() <= b for a, b in EXPLORED)
+def old_and_new(passes: list[Pass]) -> dict[str, dict[str, int]]:
+    """What a day-ahead warning at the old limit and at the engine's limit would each have done."""
+    ps = [p for p in passes if p.forecast.get(1) is not None]
+    out = {}
+    for limit in (OLD_LIMIT_M, WAVE_BAND.no_go):
+        warned = [p for p in ps if p.forecast[1] >= limit]
+        out[f"{limit:.1f}"] = {
+            "warnings": len(warned),
+            "seas_2_5_m": sum(p.hs >= 2.5 for p in ps),
+            "seas_2_5_m_warned": sum(p.hs >= 2.5 for p in warned),
+            "seas_2_0_m": sum(p.hs >= 2.0 for p in ps),
+            "seas_2_0_m_warned": sum(p.hs >= 2.0 for p in warned),
+            "warned_below_2_0_m": sum(p.hs < 2.0 for p in warned),
+            "warned_below_1_5_m": sum(p.hs < 1.5 for p in warned),
+        }
+    return out
 
 
 def fetch() -> dict:
@@ -84,7 +94,7 @@ def event_row(label: str, m: dict) -> str:
 
 
 HEAD = [
-    "| {} | passes | ≥ 2.5 m measured | caught | missed | false alarms | hit rate | false-alarm ratio | mean error | bias |",
+    f"| {{}} | passes | ≥ {WAVE_BAND.no_go} m measured | caught | missed | false alarms | hit rate | false-alarm ratio | mean error | bias |",
     "|---|---|---|---|---|---|---|---|---|---|",
 ]
 
@@ -102,15 +112,7 @@ def report(passes: list[Pass], meta: dict) -> None:
     rough = [p for p in passes if p.hs >= WAVE_BAND.no_go]
     interval = hit_rate_interval(to_cases(passes, 1))
     events = len({(p.harbour, p.time.date()) for p in rough})
-    unseen = [p for p in passes if not explored(p)]
-    early = Band(caution=WAVE_BAND.caution, no_go=EARLY_WARNING_M)
-    trial = {
-        name: {
-            f"{thr:.1f}": metrics_dict(score_lead(ps, 1, band))["no_go_event"]
-            for thr, band in ((WAVE_BAND.no_go, WAVE_BAND), (EARLY_WARNING_M, early))
-        }
-        for name, ps in (("explored", [p for p in passes if explored(p)]), ("unseen", unseen))
-    }
+    limits = old_and_new(passes)
     missed = [p for p in rough if p.forecast.get(1) is not None and p.forecast[1] < WAVE_BAND.no_go]
     worst = max(missed, key=lambda p: p.hs - p.forecast[1], default=None)
     sats = Counter(p.satellite for p in passes)
@@ -126,7 +128,7 @@ def report(passes: list[Pass], meta: dict) -> None:
                 "by_lead_days": by_lead,
                 "day_ahead_hit_rate_95_interval": interval,
                 "harbour_days_at_or_above_limit": events,
-                "earlier_warning_trial": trial,
+                "old_and_new_limit": limits,
                 "passes_by_satellite": dict(sats),
             },
             indent=1,
@@ -180,7 +182,7 @@ def report(passes: list[Pass], meta: dict) -> None:
         "",
         f"The 1-day forecast is the more accurate of the two, but in rough seas it runs slightly low, and the limit is a hard line. {near} of the {len(missed)} misses were forecast within 0.2 m of it. Longer leads catch more by overshooting, which is why their false alarms are higher.",
         "",
-        "| seas measured ≥ 2.5 m | 1 day | 2 days | 3 days |",
+        f"| seas measured ≥ {WAVE_BAND.no_go} m | 1 day | 2 days | 3 days |",
         "|---|---|---|---|",
         "| average forecast minus measured | "
         + " | ".join(f"{fmean(p.forecast[n] - p.hs for p in high):+.2f} m" for n in (1, 2, 3))
@@ -202,24 +204,18 @@ def report(passes: list[Pass], meta: dict) -> None:
     )
     L += [
         "",
-        f"## Would warning at {EARLY_WARNING_M} m be better?",
+        "## What moving the limit changed",
         "",
-        f"A first look at Jun–Aug and Oct–Dec 2026 suggested treating a {EARLY_WARNING_M} m forecast as DO NOT SAIL. An idea found in some months has to be judged on others, so the two are kept apart. The engine has not been changed.",
+        f"The limit was {OLD_LIMIT_M} m, a starting value with no source. It is now {WAVE_BAND.no_go} m, the wave height that FAO's design category C allows for (sources in `src/marine/risk/thresholds.py`). It was not chosen from this data. The same day-ahead forecasts, judged at both:",
         "",
-        "| dates | forecast limit | caught | missed | false alarms |",
-        "|---|---|---|---|---|",
+        "| limit | warnings | seas ≥ 2.5 m warned | seas ≥ 2.0 m warned | warned, but measured below 2.0 m | below 1.5 m |",
+        "|---|---|---|---|---|---|",
     ]
-    for name, label in (
-        ("explored", "months that suggested it"),
-        ("unseen", "months not looked at before"),
-    ):
-        for thr, e in trial[name].items():
-            L.append(f"| {label} | {thr} m | {e['hits']} | {e['misses']} | {e['false_alarms']} |")
-    seen = trial["unseen"][f"{WAVE_BAND.no_go:.1f}"]
-    L += [
-        "",
-        f"The unseen months held only {seen['hits'] + seen['misses']} dangerous passes, too few to settle it either way. The limit stays where it is until there is more evidence or a sourced value.",
-    ]
+    for thr, e in limits.items():
+        L.append(
+            f"| {thr} m | {e['warnings']} | {e['seas_2_5_m_warned']} of {e['seas_2_5_m']} | "
+            f"{e['seas_2_0_m_warned']} of {e['seas_2_0_m']} | {e['warned_below_2_0_m']} | {e['warned_below_1_5_m']} |"
+        )
     L += ["", "## Limits of this check", ""]
     if failed := meta.get("failed_reads"):
         L.append(f"- **Incomplete:** {len(failed)} satellite reads failed: {'; '.join(failed)}")
@@ -235,7 +231,7 @@ def report(passes: list[Pass], meta: dict) -> None:
     ]
     OUT.write_text("\n".join(L), encoding="utf-8")
     print("\n".join(L[12:32]))
-    print(json.dumps(trial, indent=0)[:1200])
+    print(json.dumps(limits, indent=0))
 
 
 def main() -> None:

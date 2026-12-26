@@ -82,7 +82,7 @@ def test_route_detours_round_do_not_sail_water_when_it_can():
     r = plan_route(OFF_KOCHI, KOCHI_OFFSHORE, storm)
     assert r.direct.max_wave_m == 3.0  # the straight line runs through the 3 m patch
     assert r.found and r.avoided_hazard
-    assert r.max_wave_m < 2.5  # below the traditional-craft do-not-sail threshold
+    assert r.max_wave_m < 2.0  # below the traditional-craft do-not-sail threshold
 
 
 def test_route_goes_through_hazard_only_when_nothing_avoids_it():

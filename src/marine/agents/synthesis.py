@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 from marine.agents.llm import LLM, LLMUnavailable
 from marine.agents.localize import LANGS as LOCALIZED
 from marine.agents.localize import localized_template
-from marine.agents.planner import Intent, Plan
+from marine.agents.planner import SCRIPTS, Intent, Plan
 from marine.agents.specialists import AnalyticsFinding, GeoFinding, OceanFinding
 from marine.ledger import EvidenceLedger
 from marine.risk.rules import RiskVerdict
@@ -55,6 +55,9 @@ class Brief(BaseModel):
     verdict_status: str | None = None
     vessel: str | None = None
     reasons: list[str] = Field(default_factory=list)
+    # Which places the engine graded, and what the sea is like at the second one.
+    places: str | None = None
+    offshore: str | None = None
     conditions: list[str] = Field(
         default_factory=list
     )  # "wave height 1.02 m (open_meteo/marine, forecast for 06:00 IST, 8 km from your point)"
@@ -167,6 +170,34 @@ def _route_brief(r, compact: bool = False) -> tuple[list[str], set[float], list[
     return lines, {x for x in nums if x is not None}, degraded
 
 
+def _places_line(places) -> str | None:
+    """One fixed-format line; agents/localize.py matches it."""
+    if len(places) < 2:
+        return None
+    a, b = places
+    if a.label == b.label:
+        return f"checked in two places: {a.where} and {b.where} — both {a.label}"
+    return (
+        f"checked in two places: {a.where} — {a.label}; {b.where} — {b.label}; "
+        "the worse one decides"
+    )
+
+
+def _offshore_line(ocean: OceanFinding) -> str | None:
+    """The worst wave (with its own period), wind and gust about 30 km out."""
+    o = ocean.offshore
+    hs, wind = o.get("offshore_wave_height"), o.get("offshore_wind_speed")
+    if not hs or not wind:
+        return None
+    per, gust = o.get("offshore_wave_period"), o.get("offshore_wind_gust")
+    return (
+        f"{ocean.offshore_label}: waves {hs.value:g} m"
+        + (f" (period {per.value:g} s)" if per else "")
+        + f", wind {wind.value:g} kt"
+        + (f", gusts {gust.value:g} kt" if gust else "")
+    )
+
+
 def build_brief(
     plan: Plan,
     ledger: EvidenceLedger,
@@ -207,6 +238,9 @@ def build_brief(
         for var, label in labels.items():
             if var in ocean.summary:
                 b.conditions.append(_fmt_obs(ocean.summary[var], label))
+        # A route brings its own sea state; the general point 30 km out was not graded then.
+        if verdict is None or verdict.places:
+            b.offshore = _offshore_line(ocean)
         b.degradation += [
             f"{s}: {p}" for s, p in ocean.sources.items() if p in ("stale_cache", "snapshot")
         ]
@@ -226,6 +260,7 @@ def build_brief(
             verdict.vessel_class.value,
         )
         b.reasons = verdict.reasons
+        b.places = _places_line(verdict.places)
         b.gaps += verdict.data_gaps
         th = TABLES[verdict.vessel_class]
         for band in (
@@ -286,9 +321,7 @@ def build_brief(
         if geo.route_note:
             b.route.append(geo.route_note)
         if geo.route:
-            lines, route_nums, degraded = _route_brief(
-                geo.route, compact=plan.intent == Intent.PFZ
-            )
+            lines, route_nums, degraded = _route_brief(geo.route, compact=plan.intent == Intent.PFZ)
             b.route += lines
             b.degradation += degraded
             nums |= route_nums
@@ -324,6 +357,9 @@ def build_brief(
     for o in ledger.observations:
         secs = o.age(now).total_seconds()
         nums |= {round(secs / 60), round(secs / 3600)}
+    # The distance in "30 km out to sea" is geometry (geo/offshore.py), like a PFZ distance.
+    for line in (b.places, b.offshore):
+        nums |= {float(m) for m in re.findall(r"(\d+(?:\.\d+)?) km out to sea", line or "")}
     allowed = {float(x) for x in nums if x is not None}
     # The scanner reads "-0.62" as 0.62 (a leading hyphen is too often a dash or a range), so a
     # negative ledger value must also be accepted by its magnitude.
@@ -363,6 +399,8 @@ GAP_LABELS = {
     "lightning_warnings": "official lightning warnings",
     "cyclone": "cyclone check",
     "pfz_distance_km": "fishing zones near this harbour",
+    "offshore_conditions": "conditions further out at sea",
+    "near_shore_conditions": "conditions near the shore",
 }
 
 
@@ -399,10 +437,14 @@ def template_answer(b: Brief) -> str:
                 else ""
             )
         )
+        if b.places:
+            lines.append(f"• {b.places}")
         for r in b.reasons:
             lines.append(f"• {r}")
     elif b.window:
         lines.append(f"Conditions off {b.location}, {b.window}:")
+    if b.offshore:
+        lines += [f"• {b.offshore}", "Near the shore:"]
     for c in b.conditions:
         lines.append(f"• {c.split(' [')[0]}")
     lines += [f"• {h}" for h in b.hazards]
@@ -441,7 +483,8 @@ Absolute rules:
 7. Do not mention the evidence ids like obs_0012, the source names, or the word BRIEF.
 8. Keep each number with the unit the BRIEF gives it, translated correctly: kt = knots (a SPEED — wind, gusts, boat speed; never seconds), s = seconds (wave period), m = metres, km = kilometres, mg/m3 = milligrams per cubic metre. Knots in Tamil is நாட், in Hindi नॉट, in Malayalam നോട്ട്.
 9. If the BRIEF has "hazard checks", say in one or two short sentences what the cyclone check and the lightning check found, exactly as stated there (a storm's name and the office that issued a lightning warning may be mentioned). These lines report checks; they are not a safety judgement of their own.
-10. If the BRIEF has a route: give the legs as compass direction and km, the time, how far inside the maritime boundary it stays, and what the straight line would have meant. End with one short sentence that this is advice, not a navigation chart."""
+10. If the BRIEF has a "places" line, two places were checked: say in one short sentence which one decides the verdict and how the other differs. The verdict is for the whole trip: never present the milder place as permission to go. "out at sea" gives the conditions at the far place, "conditions near the shore" those at the near one; do not mix them up.
+11. If the BRIEF has a route: give the legs as compass direction and km, the time, how far inside the maritime boundary it stays, and what the straight line would have meant. End with one short sentence that this is advice, not a navigation chart."""
 
 
 def brief_text(b: Brief) -> str:
@@ -454,8 +497,13 @@ def brief_text(b: Brief) -> str:
             "reasons:\n"
             + ("\n".join(f"- {r}" for r in b.reasons) or "- none; all parameters within limits")
         )
+    if b.places:
+        parts.append(f"places: {b.places}")
+    if b.offshore:
+        parts.append(f"out at sea (worst in window): {b.offshore}")
     if b.conditions:
-        parts.append("conditions (worst in window):\n" + "\n".join(f"- {c}" for c in b.conditions))
+        near = "conditions near the shore" if b.offshore else "conditions"
+        parts.append(f"{near} (worst in window):\n" + "\n".join(f"- {c}" for c in b.conditions))
     if b.hazards:
         parts.append("hazard checks:\n" + "\n".join(f"- {h}" for h in b.hazards))
     if b.pfz:
@@ -509,8 +557,48 @@ _UNIT_AFTER = re.compile(
     r"^\s*(?:m\b|km\b|kt\b|knots?\b|metres?\b|meters?\b|°|deg|nm\b|mg|h\b|hours?\b|min)",
     re.IGNORECASE,
 )
+# The units a wrong number would be dangerous in, as English, Tamil, Hindi and Malayalam write
+# them. The exclusions are words that begin the same way: fish, days, country boat, mile.
+_UNITS = {
+    "km": re.compile(
+        r"^\s*-?(?:kms?\b|kilomet|கி\.?\s?மீ|கிலோ\s?மீ|कि\.?\s?मी|किलो\s?मी|കി\.?\s?മീ|കിലോ\s?മീ)",
+        re.IGNORECASE,
+    ),
+    "m": re.compile(r"^\s*-?(?:m\b(?!/)|met(?:re|er)s?\b|மீ(?!ன)|मी(?!ल)|മീ(?!ൻ|ന))", re.IGNORECASE),
+    "kt": re.compile(r"^\s*-?(?:kts?\b|knots?\b|நாட்(?!க|ட)|नॉट|നോട്ട്)", re.IGNORECASE),
+    "s": re.compile(r"^\s*-?(?:s\b|sec|வினாடி|விநாடி|सेकंड|सेकेंड|സെക്കൻഡ്)", re.IGNORECASE),
+}
+
+
+def _unit_after(text: str, end: int) -> str | None:
+    tail = text[end : end + 20]
+    return next((u for u, rx in _UNITS.items() if rx.match(tail)), None)
+
+
+def _by_unit(text: str) -> dict[str, set[float]]:
+    out: dict[str, set[float]] = {}
+    for m in _NUM.finditer(text):
+        u = _unit_after(text, m.end())
+        if u:
+            out.setdefault(u, set()).add(float(m.group(1).replace(",", ".")))
+    return out
+
+
 _CONTRADICT = ("safe to go", "you can go", "it is safe", "go ahead", "fine to sail", "ok to go")
 _VERDICT_WORDS = re.compile(r"\b(GO|CAUTION|DO NOT SAIL|NO[- ]GO)\b|(?i:\b(un)?safe\b)")
+
+
+def _foreign_script(text: str, language: str) -> str | None:
+    """The language whose script has crept into a reply meant for `language`, if any. Letters
+    only: the danda (।) and the digits are shared between Indian scripts."""
+    own = "hi" if language == "mr" else language  # Marathi is written in Devanagari too
+    counts = {
+        lang: sum(lo <= ord(ch) <= hi and ch.isalpha() for ch in text)
+        for lang, (lo, hi) in SCRIPTS.items()
+        if lang != own
+    }
+    worst = max(counts, key=counts.get)
+    return worst if counts[worst] > 2 else None
 
 
 class Verification(BaseModel):
@@ -543,9 +631,12 @@ _DATE_TIME = re.compile(
 
 
 def verify(text: str, b: Brief) -> Verification:
-    """Every number in the draft must be in the brief. Dates and clock times are not
-    measurements and are removed before scanning."""
+    """Every number in the draft must be in the brief, and one written with a unit must be there
+    in that unit: "waves 4.7 m" is not supported by a wind of 4.7 kt. Dates and clock times are
+    not measurements and are removed before scanning."""
     t = _DATE_TIME.sub(" ", text.translate(_DIGIT_MAP))
+    # An explanation ("what does a 2 metre swell mean?") quotes no measurements.
+    measured = {} if b.intent == Intent.GENERAL_KNOWLEDGE else _by_unit(brief_text(b))
     found: list[float] = []
     bad: list[str] = []
     for m in _NUM.finditer(t):
@@ -555,6 +646,10 @@ def verify(text: str, b: Brief) -> Verification:
         except ValueError:
             continue
         found.append(x)
+        unit = _unit_after(t, m.end())
+        if unit in measured and not _close(x, measured[unit]):
+            bad.append(f"{m.group(0)} {unit}")
+            continue
         if _close(x, b.allowed_numbers):
             continue
         # bare small integers not followed by a unit (e.g. "3 things") are tolerated
@@ -572,6 +667,13 @@ def verify(text: str, b: Brief) -> Verification:
         m = _VERDICT_WORDS.search(t)
         if m:
             contradiction = f"no safety verdict was computed but the draft says '{m.group(0)}'"
+    script = _foreign_script(text, b.language)
+    if script:
+        # Seen 2026-12-25: the smaller fallback model answered a Tamil question in Malayalam.
+        contradiction = (
+            f"the reply must be written only in {LANG_NAMES.get(b.language, b.language)}, "
+            f"but it contains {LANG_NAMES[script]} script"
+        )
     return Verification(
         ok=not bad and contradiction is None,
         numbers_found=found,

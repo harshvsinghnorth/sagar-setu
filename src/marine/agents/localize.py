@@ -158,6 +158,8 @@ PARAMS = {
 # What could not be checked: gap variable names → words.
 GAPS = {
     "ta": {
+        "offshore_conditions": "கடலில் தொலைவில் உள்ள நிலை",
+        "near_shore_conditions": "கரைக்கு அருகில் உள்ள நிலை",
         "lightning_strikes": "மின்னல் விழுந்த இடங்களின் தரவு",
         "lightning_warnings": "அதிகாரப்பூர்வ மின்னல் எச்சரிக்கைகள்",
         "lightning": "மின்னல்",
@@ -166,6 +168,8 @@ GAPS = {
         "disagreement": "தரவு மூலங்களுக்கிடையே முரண்பாடு",
     },
     "hi": {
+        "offshore_conditions": "समुद्र में दूर के हालात",
+        "near_shore_conditions": "किनारे के पास के हालात",
         "lightning_strikes": "बिजली गिरने की जगहों का डेटा",
         "lightning_warnings": "आधिकारिक बिजली चेतावनियाँ",
         "lightning": "बिजली (तड़ित)",
@@ -174,6 +178,8 @@ GAPS = {
         "disagreement": "डेटा स्रोतों में अंतर",
     },
     "ml": {
+        "offshore_conditions": "കടലിൽ അകലെയുള്ള നില",
+        "near_shore_conditions": "തീരത്തിനടുത്തുള്ള നില",
         "lightning_strikes": "ഇടിമിന്നൽ വീണ സ്ഥലങ്ങളുടെ ഡാറ്റ",
         "lightning_warnings": "ഔദ്യോഗിക ഇടിമിന്നൽ മുന്നറിയിപ്പുകൾ",
         "lightning": "ഇടിമിന്നൽ",
@@ -662,11 +668,66 @@ _PROXY_CHECKED = "no official lightning warning near this area for the window; c
 _PFZ_OLD = re.compile(r"^advisory dated (?P<date>\S+) is (?P<n>\d+) days old$")
 
 
+# -- the two graded places (geo/offshore.py, risk/rules.py) ---------------------------------
+
+P: dict[str, dict[str, str]] = {
+    "ta": {
+        "both": "இரண்டு இடங்களிலும், மிக மோசம் {w}",
+        "near": "கரைக்கு அருகில்",
+        "far": "கடலில் {d} {km} தொலைவில் ({c})",
+        "differ": "இரண்டு இடங்களில் சரிபார்க்கப்பட்டது: {a} — {x}; {b} — {y}. மோசமான இடத்தின் நிலையே முடிவு",
+        "same": "இரண்டு இடங்களில் சரிபார்க்கப்பட்டது: {a}, {b} — இரண்டிலும் {x}",
+        "sea": "{b}: அலை {w} {m_}{per}, காற்று {k} {kt}{gust}",
+        "per": " (இடைவெளி {p} {s_})",
+        "gust": ", திடீர் காற்று {g} {kt}",
+        "near_header": "கரைக்கு அருகில்:",
+    },
+    "hi": {
+        "both": "दोनों जगह, सबसे ज़्यादा {w}",
+        "near": "किनारे के पास",
+        "far": "समुद्र में {d} {km} दूर ({c})",
+        "differ": "दो जगह जाँचा गया: {a} — {x}; {b} — {y}. जहाँ हालत ज़्यादा ख़राब है, फ़ैसला उसी से है",
+        "same": "दो जगह जाँचा गया: {a} और {b} — दोनों जगह {x}",
+        "sea": "{b}: लहरें {w} {m_}{per}, हवा {k} {kt}{gust}",
+        "per": " (अंतराल {p} {s_})",
+        "gust": ", झोंके {g} {kt}",
+        "near_header": "किनारे के पास:",
+    },
+    "ml": {
+        "both": "രണ്ടിടത്തും, ഏറ്റവും മോശം {w}",
+        "near": "തീരത്തിനടുത്ത്",
+        "far": "കടലിൽ {d} {km} അകലെ ({c})",
+        "differ": "രണ്ടിടത്ത് പരിശോധിച്ചു: {a} — {x}; {b} — {y}. കൂടുതൽ മോശമായ സ്ഥലമാണ് തീരുമാനം നിശ്ചയിക്കുന്നത്",
+        "same": "രണ്ടിടത്ത് പരിശോധിച്ചു: {a}, {b} — രണ്ടിടത്തും {x}",
+        "sea": "{b}: തിര {w} {m_}{per}, കാറ്റ് {k} {kt}{gust}",
+        "per": " (ഇടവേള {p} {s_})",
+        "gust": ", ശക്തമായ കാറ്റ് {g} {kt}",
+        "near_header": "തീരത്തിനടുത്ത്:",
+    },
+}
+_FAR = rf"(?P<d>{_NUM}) km out to sea \((?P<c>[NSEW]+)\)"
+_WHERE = re.compile(
+    rf" — (?P<both>at both places, worst )?(?P<w>near the shore|{_NUM} km out to sea \([NSEW]+\))$"
+)
+_PLACES = re.compile(
+    r"^checked in two places: (?P<a>near the shore) — (?P<x>[A-Z ]+); "
+    r"(?P<b>.+?) — (?P<y>[A-Z ]+); the worse one decides$"
+)
+_PLACES_SAME = re.compile(
+    r"^checked in two places: (?P<a>near the shore) and (?P<b>.+?) — both (?P<x>[A-Z ]+)$"
+)
+_SEA = re.compile(
+    rf"^(?P<b>{_NUM} km out to sea \([NSEW]+\)): waves (?P<w>{_NUM}) m(?: \(period (?P<p>{_NUM}) s\))?, "
+    rf"wind (?P<k>{_NUM}) kt(?:, gusts (?P<g>{_NUM}) kt)?$"
+)
+
+
 class Localizer:
     def __init__(self, lang: str):
         self.lang, self.t = lang, T[lang]
         self.u = UNITS[lang]
         self.h = H[lang]
+        self.p = P[lang]
 
     def hazard(self, line: str) -> str:
         for key, rx in _HAZARD:
@@ -706,7 +767,40 @@ class Localizer:
 
     # -- line kinds ----------------------------------------------------------------------
 
+    def where(self, s: str) -> str:
+        m = re.fullmatch(_FAR, s)
+        if not m:
+            return self.p["near"]
+        return self.p["far"].format(d=m["d"], km=self.unit("km"), c=self.compass(m["c"]))
+
+    def places(self, line: str) -> str:
+        if m := _PLACES.match(line):
+            return self.p["differ"].format(
+                a=self.where(m["a"]), x=self.t[m["x"]], b=self.where(m["b"]), y=self.t[m["y"]]
+            )
+        if m := _PLACES_SAME.match(line):
+            return self.p["same"].format(
+                a=self.where(m["a"]), b=self.where(m["b"]), x=self.t[m["x"]]
+            )
+        return line
+
+    def offshore(self, line: str) -> str:
+        m = _SEA.match(line)
+        if not m:
+            return line
+        kt = self.unit("kt")
+        per = self.p["per"].format(p=m["p"], s_=self.unit("s")) if m["p"] else ""
+        gust = self.p["gust"].format(g=m["g"], kt=kt) if m["g"] else ""
+        return self.p["sea"].format(
+            b=self.where(m["b"]), w=m["w"], m_=self.unit("m"), per=per, k=m["k"], kt=kt, gust=gust
+        )
+
     def reason(self, line: str) -> str:
+        if w := _WHERE.search(line):
+            place = self.where(w["w"])
+            if w["both"]:
+                place = self.p["both"].format(w=place)
+            return f"{self.reason(line[: w.start()])} — {place}"
         m = _REASON.match(line)
         if m:
             p = m["p"]
@@ -909,9 +1003,13 @@ def localized_template(b) -> str | None:
             )
             + (t["insufficient"] if b.verdict_status == "insufficient_data" else "")
         )
+        if b.places:
+            lines.append(f"• {L.places(b.places)}")
         lines += [f"• {L.reason(r)}" for r in b.reasons]
     elif b.window:
         lines.append(t["conditions_header"].format(location=b.location, window=b.window))
+    if b.offshore:
+        lines += [f"• {L.offshore(b.offshore)}", L.p["near_header"]]
     lines += [f"• {L.condition(c.split(' [')[0])}" for c in b.conditions]
     lines += [f"• {L.hazard(x)}" for x in b.hazards]
     if b.pfz:

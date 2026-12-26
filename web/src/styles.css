@@ -102,6 +102,9 @@ button, input, select { font: inherit; }
 .nogo .badge { color: var(--nogo); } .nogo .icon { background: var(--nogo); }
 .verdict-meta { color: var(--ink2); font-size: 13px; }
 .verdict-meta .warn { color: var(--nogo); font-weight: 600; }
+.places { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; font-size: 13px; }
+.place { padding: 3px 8px; border: 1px solid currentColor; border-radius: 8px; background: rgba(255,255,255,0.6); }
+.place.l0 { color: var(--go); } .place.l1 { color: var(--caution); } .place.l2 { color: var(--nogo); }
 .reasons { margin: 8px 0 0; padding-left: 18px; }
 .params { margin-top: 8px; font-size: 12px; }
 .params summary { cursor: pointer; color: var(--ink2); }

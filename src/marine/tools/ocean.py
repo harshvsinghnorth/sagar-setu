@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 from pydantic import BaseModel, Field
 
+from marine.geo.offshore import is_at_sea, offshore_point
 from marine.ledger import Observation
 from marine.sources.base import PointQuery, SourceUnavailable
 from marine.tools.context import ToolContext
@@ -48,6 +49,17 @@ WAVE_VARS = [
 WIND_VARS = ["wind_speed", "wind_gust", "wind_direction"]
 VIS_VARS = ["visibility", "precipitation", "weather_code", "cape"]
 SEA_VARS = ["sea_surface_temperature", "current_speed", "current_direction"]
+# The same readings taken about 30 km out (geo/offshore.py) go into the ledger under their own
+# names, as route readings do, so neither place can be mistaken for the other.
+OFFSHORE_VARS = {
+    "significant_wave_height": "offshore_wave_height",
+    "wave_period": "offshore_wave_period",
+    "wind_speed": "offshore_wind_speed",
+    "wind_gust": "offshore_wind_gust",
+    "visibility": "offshore_visibility",
+    "weather_code": "offshore_weather_code",
+    "cape": "offshore_cape",
+}
 
 
 async def _fetch_vars(
@@ -98,6 +110,47 @@ async def get_sea_state(ctx: ToolContext, w: PointWindow) -> SeriesResult:
     return await _fetch_vars(ctx, "marine", _pq(w), SEA_VARS)
 
 
+async def get_offshore_conditions(ctx: ToolContext, w: PointWindow) -> SeriesResult:
+    """Waves, wind, visibility and convection about 30 km out to sea from the position. Empty,
+    with no gap recorded, when the position is itself at sea."""
+    names = list(OFFSHORE_VARS.values())
+    p = offshore_point(w.lat, w.lon)
+    if p is None:
+        if is_at_sea(w.lat, w.lon):
+            return SeriesResult(variables=names, observations=[])
+        reason = "no open water found within reach of this position"
+        ctx.ledger.add_missing("offshore_conditions", reason, [])
+        return SeriesResult(
+            variables=names, observations=[], missing=[f"offshore_conditions: {reason}"]
+        )
+    q = PointQuery(lat=p.lat, lon=p.lon, start=w.start, end=w.end)
+    chains = [ctx.chains["marine"], ctx.chains["weather"]]
+    got = await asyncio.gather(*(c.fetch(q) for c in chains), return_exceptions=True)
+    added: list[Observation] = []
+    missing: list[str] = []
+    for chain, obs in zip(chains, got, strict=True):
+        if isinstance(obs, SourceUnavailable):
+            ctx.ledger.add_missing("offshore_conditions", str(obs), chain.names)
+            missing.append(f"offshore_conditions: {obs}")
+            continue
+        if isinstance(obs, BaseException):
+            raise obs
+        for o in obs:
+            if o.variable not in OFFSHORE_VARS:
+                continue
+            o.variable = OFFSHORE_VARS[o.variable]
+            where = f"read {p.label}, grid {o.distance_km:g} km from there"
+            o.note = f"{where}; {o.note}" if o.note else where
+            o.distance_km = p.distance_km  # from the asker's position, as for every other row
+            added.append(ctx.ledger.add(o))
+    return SeriesResult(
+        variables=names,
+        observations=added,
+        missing=missing,
+        source_status={o.source: o.provenance for o in added},
+    )
+
+
 async def get_chlorophyll(ctx: ToolContext, p: Point, days: int = 30) -> SeriesResult:
     """Daily chlorophyll-a for the trailing `days` (VIIRS, ~4 km). Latest value is last."""
     end = datetime.now(UTC)
@@ -114,10 +167,11 @@ async def get_argo_temperature(ctx: ToolContext, p: Point) -> SeriesResult:
 
 async def fan_out(ctx: ToolContext, w: PointWindow) -> dict[str, SeriesResult]:
     """Everything the risk engine needs, fetched concurrently (latency budget: 800 ms warm)."""
-    waves, wind, vis, sea = await asyncio.gather(
+    waves, wind, vis, sea, offshore = await asyncio.gather(
         get_wave_forecast(ctx, w),
         get_wind_forecast(ctx, w),
         get_visibility_forecast(ctx, w),
         get_sea_state(ctx, w),
+        get_offshore_conditions(ctx, w),
     )
-    return {"waves": waves, "wind": wind, "visibility": vis, "sea": sea}
+    return {"waves": waves, "wind": wind, "visibility": vis, "sea": sea, "offshore": offshore}

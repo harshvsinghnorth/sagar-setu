@@ -44,6 +44,7 @@ export interface Verdict {
   status: "verdict" | "insufficient_data";
   vessel_class: Vessel;
   parameters: ParameterVerdict[];
+  places: { where: string; label: Verdict["label"]; level: 0 | 1 | 2; status: Verdict["status"] }[];
   reasons: string[];
   data_gaps: string[];
   calibration: string;
@@ -82,6 +83,7 @@ export interface AskResult {
   analytics?: { latest: number; unit: string; baseline_mean: number; baseline_sd: number; z_score: number; trend: string; interpretation: string };
   map: {
     location?: { lat: number; lon: number; name: string };
+    offshore?: { lat: number; lon: number; where: string; label: Verdict["label"] };
     pfz?: GeoJSON.FeatureCollection;
     pfz_bearings?: { rank: number; to: [number, number]; distance_km: number; bearing_deg: number; compass: string; state: string; destination: boolean }[];
     nearest_imbl?: { name: string; other_state: string; distance_km: number; bearing_deg: number; compass: string; closest: [number, number]; zone: string };

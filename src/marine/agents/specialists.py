@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from marine.agents.planner import Intent, Plan
 from marine.geo.boundaries import CrossingPrediction, PositionStatus
+from marine.geo.offshore import offshore_point
 from marine.geo.pfz import PfzHit
 from marine.ledger import Observation
 from marine.risk.rules import RiskVerdict
@@ -47,6 +48,8 @@ class OceanFinding(BaseModel):
     window_start: datetime
     window_end: datetime
     summary: dict[str, Observation] = Field(default_factory=dict)  # variable → worst obs
+    offshore: dict[str, Observation] = Field(default_factory=dict)  # the same, about 30 km out
+    offshore_label: str | None = None  # "30 km out to sea (W)"
     missing: list[str] = Field(default_factory=list)
     disagreements: list[str] = Field(default_factory=list)
     sources: dict[str, str] = Field(default_factory=dict)
@@ -118,6 +121,17 @@ async def ocean_weather(ctx: ToolContext, plan: Plan) -> OceanFinding:
         o = ctx.ledger.worst(var, start, end, higher_is_worse=var not in lower_is_worse)
         if o:
             f.summary[var] = o
+    out = offshore_point(loc.lat, loc.lon)
+    if out:
+        f.offshore_label = out.label
+        for var in ("offshore_wave_height", "offshore_wind_speed", "offshore_wind_gust"):
+            o = ctx.ledger.worst(var, start, end)
+            if o:
+                f.offshore[var] = o
+        if hs := f.offshore.get("offshore_wave_height"):
+            per = ctx.ledger.at("offshore_wave_period", hs.valid_time)  # of that same wave
+            if per:
+                f.offshore["offshore_wave_period"] = per
     # Disagreement flagging: when two sources report the same variable in the window and
     # differ materially, say so rather than average (rule for this agent). Today only one
     # live source per variable exists; the hook is here for Copernicus SST/currents.
@@ -218,11 +232,14 @@ async def analytics(ctx: ToolContext, plan: Plan, days: int = 30) -> AnalyticsFi
 
 
 def risk(ctx: ToolContext, plan: Plan, geo: GeoFinding | None = None) -> RiskVerdict:
-    """The deterministic verdict. Not an agent — a function — but it sits in the DAG. For a
-    route it grades the worst conditions anywhere along the route, not only the harbour."""
+    """The deterministic verdict. Not an agent — a function — but it sits in the DAG. It grades
+    the harbour and the sea about 30 km out; for a route, the harbour and the route itself."""
     assert plan.location is not None
     start, end = window_for(plan)
     route = geo.route if geo and geo.route and geo.route.found else None
+    if route and route.sea_state_source != "grid":
+        # The route only repeats the harbour's forecast: the sea 30 km out says more.
+        route = None
     q = RiskQuery(
         lat=plan.location.lat,
         lon=plan.location.lon,
