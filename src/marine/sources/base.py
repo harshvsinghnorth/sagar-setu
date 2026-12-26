@@ -43,6 +43,12 @@ CONFIDENCE: dict[Provenance, float] = {
 }
 
 
+# A saved forecast speaks only for the sea around the place it was saved for. Measured over 60
+# landing centres, 15 Jun-15 Sep 2026 (BUILD_LOG Step 52): of the mornings that were not GO, a
+# copy from up to 25 km away said GO on 14 %, from 25-50 km on 24 %, from 150-200 km on 50 %.
+SNAPSHOT_MAX_KM = 25.0
+
+
 class PointQuery(BaseModel):
     lat: float
     lon: float
@@ -121,24 +127,51 @@ def snapshot_manifest() -> dict:
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"points": {}, "global": {}}
 
 
+def _nearest_copy(key: str, lat: float | None, lon: float | None) -> tuple[float, str] | None:
+    """(distance in km, name) of the nearest place with a saved copy of this source."""
+    if lat is None or lon is None:
+        return None
+    return min(
+        (
+            (haversine_km(lat, lon, p["lat"], p["lon"]), name)
+            for name, p in snapshot_manifest().get("points", {}).items()
+            if p.get("sources", {}).get(key, {}).get("status") == 200
+        ),
+        default=None,
+    )
+
+
+def snapshot_too_far(
+    key: str, lat: float | None, lon: float | None, max_km: float = SNAPSHOT_MAX_KM
+) -> str | None:
+    """Why the snapshot cannot answer here, when its nearest copy is for somewhere else."""
+    if key in snapshot_manifest().get("global", {}):
+        return None
+    near = _nearest_copy(key, lat, lon)
+    if near is None or near[0] <= max_km:
+        return None
+    place = near[1].removesuffix("_offshore").replace("_", " ").title()
+    return (
+        f"the nearest saved copy is for {place}, {near[0]:.0f} km away, too far to use "
+        f"(limit {max_km:g} km)"
+    )
+
+
 def snapshot_lookup(
-    key: str, lat: float | None, lon: float | None
+    key: str, lat: float | None, lon: float | None, max_km: float = SNAPSHOT_MAX_KM
 ) -> tuple[dict, datetime, str] | None:
-    """Return (payload, fetched_at, note) from the frozen snapshot, nearest point if per-point."""
+    """Return (payload, fetched_at, note) from the frozen snapshot. A per-place source answers
+    only from a copy within `max_km`: another harbour's calm sea is not this one's."""
     m = snapshot_manifest()
     if key in m.get("global", {}):
         rec = m["global"][key]
         path, where = SNAPSHOT_DIR / f"{key}.json", "global"
     else:
-        candidates = [
-            (haversine_km(lat, lon, p["lat"], p["lon"]), name, p)
-            for name, p in m.get("points", {}).items()
-            if key in p.get("sources", {}) and p["sources"][key].get("status") == 200
-        ]
-        if lat is None or not candidates:
+        near = _nearest_copy(key, lat, lon)
+        if near is None or near[0] > max_km:
             return None
-        dist, name, p = min(candidates)
-        rec = p["sources"][key]
+        dist, name = near
+        rec = m["points"][name]["sources"][key]
         path, where = (
             SNAPSHOT_DIR / name / f"{key}.json",
             f"{name} snapshot point, {dist:.0f} km away",
@@ -199,7 +232,12 @@ async def _network(url: str, now: datetime, timeout_s: float | None = None) -> F
 
 
 def try_fallback(
-    url: str, error: str, snapshot_key: str | None, lat: float | None, lon: float | None
+    url: str,
+    error: str,
+    snapshot_key: str | None,
+    lat: float | None,
+    lon: float | None,
+    max_km: float = SNAPSHOT_MAX_KM,
 ) -> FetchOutcome | None:
     """Stale cache of any age, else the frozen snapshot. None if neither exists."""
     now = datetime.now(UTC)
@@ -214,7 +252,7 @@ def try_fallback(
             f"network failed ({error}); serving cached data {age_h:.1f} h old",
         )
     if snapshot_key:
-        snap = snapshot_lookup(snapshot_key, lat, lon)
+        snap = snapshot_lookup(snapshot_key, lat, lon, max_km)
         if snap:
             payload, fetched_at, note = snap
             return FetchOutcome(payload, "snapshot", fetched_at, 0, f"{note} ({error})")
@@ -226,6 +264,7 @@ class JsonSource(ABC):
 
     name: str
     snapshot_key: str | None = None
+    snapshot_max_km: float = SNAPSHOT_MAX_KM
     ttl: timedelta = timedelta(hours=1)
     base_confidence: float = 1.0
     # Safety inputs keep the 2 s budget (settings.fetch_timeout_s). A slower, non-critical
@@ -263,7 +302,9 @@ class JsonSource(ABC):
         return None
 
     def fetch_fallback(self, q: PointQuery, error: str) -> list[Observation] | None:
-        out = try_fallback(self.url(q), error, self.snapshot_key, q.lat, q.lon)
+        out = try_fallback(
+            self.url(q), error, self.snapshot_key, q.lat, q.lon, self.snapshot_max_km
+        )
         if out is None:
             return None
         obs = self.parse(out.payload, q)
@@ -304,6 +345,10 @@ class SourceChain:
             out = s.fetch_fallback(q, errors[s.name])
             if out:
                 return out
+            if s.snapshot_key and (
+                far := snapshot_too_far(s.snapshot_key, q.lat, q.lon, s.snapshot_max_km)
+            ):
+                errors[s.name] = f"{far}; {errors[s.name]}"
         raise SourceUnavailable("; ".join(f"{k}: {v}" for k, v in errors.items()))
 
     @property

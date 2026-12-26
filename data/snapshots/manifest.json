@@ -1,5 +1,5 @@
 {
- "created_at": "2026-12-25T17:09:01.496438+00:00",
+ "created_at": "2026-12-26T10:33:08.192603+00:00",
  "points": {
   "kochi": {
    "lat": 9.97,
@@ -8,19 +8,19 @@
     "open_meteo_marine": {
      "source": "open_meteo_marine",
      "url": "https://marine-api.open-meteo.com/v1/marine?latitude=9.97&longitude=76.28&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
-     "fetched_at": "2026-12-25T17:09:02.343373+00:00",
+     "fetched_at": "2026-12-26T10:33:09.435647+00:00",
      "status": 200,
-     "latency_ms": 964,
-     "bytes": 25939,
+     "latency_ms": 671,
+     "bytes": 25921,
      "file": "data\\snapshots\\kochi\\open_meteo_marine.json"
     },
     "open_meteo_weather": {
      "source": "open_meteo_weather",
      "url": "https://api.open-meteo.com/v1/forecast?latitude=9.97&longitude=76.28&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
-     "fetched_at": "2026-12-25T17:09:02.348428+00:00",
+     "fetched_at": "2026-12-26T10:33:09.435647+00:00",
      "status": 200,
-     "latency_ms": 671,
-     "bytes": 19577,
+     "latency_ms": 1144,
+     "bytes": 19581,
      "file": "data\\snapshots\\kochi\\open_meteo_weather.json"
     },
     "noaa_viirs_chl": {
@@ -30,14 +30,18 @@
      "status": 200,
      "latency_ms": 20608,
      "bytes": 4792,
-     "file": "data\\snapshots\\kochi\\noaa_viirs_chl.json"
+     "file": "data\\snapshots\\kochi\\noaa_viirs_chl.json",
+     "refresh_failed": {
+      "at": "2026-12-26T10:33:09.436648+00:00",
+      "error": "ReadTimeout: "
+     }
     },
     "incois_argo_temp": {
      "source": "incois_argo_temp",
      "url": "https://erddap.incois.gov.in/erddap/griddap/incois_argo_10d_VAM.json?TEMP%5B(last)%5D%5B(5)%5D%5B(9.97)%5D%5B(76.28)%5D",
-     "fetched_at": "2026-12-25T17:09:02.348997+00:00",
+     "fetched_at": "2026-12-26T10:33:09.436648+00:00",
      "status": 200,
-     "latency_ms": 347,
+     "latency_ms": 1440,
      "bytes": 310,
      "file": "data\\snapshots\\kochi\\incois_argo_temp.json"
     }
@@ -50,19 +54,19 @@
     "open_meteo_marine": {
      "source": "open_meteo_marine",
      "url": "https://marine-api.open-meteo.com/v1/marine?latitude=20.9&longitude=70.37&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
-     "fetched_at": "2026-12-25T17:09:02.348997+00:00",
+     "fetched_at": "2026-12-26T10:33:09.437025+00:00",
      "status": 200,
-     "latency_ms": 881,
-     "bytes": 26242,
+     "latency_ms": 760,
+     "bytes": 26289,
      "file": "data\\snapshots\\veraval\\open_meteo_marine.json"
     },
     "open_meteo_weather": {
      "source": "open_meteo_weather",
      "url": "https://api.open-meteo.com/v1/forecast?latitude=20.9&longitude=70.37&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
-     "fetched_at": "2026-12-25T17:09:02.348997+00:00",
+     "fetched_at": "2026-12-26T10:33:09.437532+00:00",
      "status": 200,
-     "latency_ms": 613,
-     "bytes": 18937,
+     "latency_ms": 695,
+     "bytes": 18909,
      "file": "data\\snapshots\\veraval\\open_meteo_weather.json"
     },
     "noaa_viirs_chl": {
@@ -72,14 +76,18 @@
      "status": 200,
      "latency_ms": 13148,
      "bytes": 4803,
-     "file": "data\\snapshots\\veraval\\noaa_viirs_chl.json"
+     "file": "data\\snapshots\\veraval\\noaa_viirs_chl.json",
+     "refresh_failed": {
+      "at": "2026-12-26T10:33:09.437532+00:00",
+      "error": "ReadTimeout: "
+     }
     },
     "incois_argo_temp": {
      "source": "incois_argo_temp",
      "url": "https://erddap.incois.gov.in/erddap/griddap/incois_argo_10d_VAM.json?TEMP%5B(last)%5D%5B(5)%5D%5B(20.9)%5D%5B(70.37)%5D",
-     "fetched_at": "2026-12-25T17:09:02.350008+00:00",
+     "fetched_at": "2026-12-26T10:33:09.438072+00:00",
      "status": 200,
-     "latency_ms": 462,
+     "latency_ms": 1347,
      "bytes": 313,
      "file": "data\\snapshots\\veraval\\incois_argo_temp.json"
     }
@@ -92,19 +100,19 @@
     "open_meteo_marine": {
      "source": "open_meteo_marine",
      "url": "https://marine-api.open-meteo.com/v1/marine?latitude=13.09&longitude=80.29&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
-     "fetched_at": "2026-12-25T17:09:02.350008+00:00",
+     "fetched_at": "2026-12-26T10:33:09.438072+00:00",
      "status": 200,
-     "latency_ms": 947,
-     "bytes": 25237,
+     "latency_ms": 735,
+     "bytes": 25274,
      "file": "data\\snapshots\\chennai\\open_meteo_marine.json"
     },
     "open_meteo_weather": {
      "source": "open_meteo_weather",
      "url": "https://api.open-meteo.com/v1/forecast?latitude=13.09&longitude=80.29&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
-     "fetched_at": "2026-12-25T17:09:02.350008+00:00",
+     "fetched_at": "2026-12-26T10:33:09.438613+00:00",
      "status": 200,
-     "latency_ms": 635,
-     "bytes": 19351,
+     "latency_ms": 1282,
+     "bytes": 19388,
      "file": "data\\snapshots\\chennai\\open_meteo_weather.json"
     },
     "noaa_viirs_chl": {
@@ -114,14 +122,18 @@
      "status": 200,
      "latency_ms": 13045,
      "bytes": 4872,
-     "file": "data\\snapshots\\chennai\\noaa_viirs_chl.json"
+     "file": "data\\snapshots\\chennai\\noaa_viirs_chl.json",
+     "refresh_failed": {
+      "at": "2026-12-26T10:33:09.439132+00:00",
+      "error": "ReadTimeout: "
+     }
     },
     "incois_argo_temp": {
      "source": "incois_argo_temp",
      "url": "https://erddap.incois.gov.in/erddap/griddap/incois_argo_10d_VAM.json?TEMP%5B(last)%5D%5B(5)%5D%5B(13.09)%5D%5B(80.29)%5D",
-     "fetched_at": "2026-12-25T17:09:02.350511+00:00",
+     "fetched_at": "2026-12-26T10:33:09.439132+00:00",
      "status": 200,
-     "latency_ms": 348,
+     "latency_ms": 1435,
      "bytes": 313,
      "file": "data\\snapshots\\chennai\\incois_argo_temp.json"
     }
@@ -134,19 +146,19 @@
     "open_meteo_marine": {
      "source": "open_meteo_marine",
      "url": "https://marine-api.open-meteo.com/v1/marine?latitude=20.26&longitude=86.67&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
-     "fetched_at": "2026-12-25T17:09:02.350511+00:00",
+     "fetched_at": "2026-12-26T10:33:09.439677+00:00",
      "status": 200,
-     "latency_ms": 957,
-     "bytes": 26400,
+     "latency_ms": 838,
+     "bytes": 26414,
      "file": "data\\snapshots\\paradip\\open_meteo_marine.json"
     },
     "open_meteo_weather": {
      "source": "open_meteo_weather",
      "url": "https://api.open-meteo.com/v1/forecast?latitude=20.26&longitude=86.67&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
-     "fetched_at": "2026-12-25T17:09:02.350511+00:00",
+     "fetched_at": "2026-12-26T10:33:09.440223+00:00",
      "status": 200,
-     "latency_ms": 620,
-     "bytes": 18493,
+     "latency_ms": 717,
+     "bytes": 18447,
      "file": "data\\snapshots\\paradip\\open_meteo_weather.json"
     },
     "noaa_viirs_chl": {
@@ -156,14 +168,18 @@
      "status": 200,
      "latency_ms": 21116,
      "bytes": 4803,
-     "file": "data\\snapshots\\paradip\\noaa_viirs_chl.json"
+     "file": "data\\snapshots\\paradip\\noaa_viirs_chl.json",
+     "refresh_failed": {
+      "at": "2026-12-26T10:33:09.440223+00:00",
+      "error": "ReadTimeout: "
+     }
     },
     "incois_argo_temp": {
      "source": "incois_argo_temp",
      "url": "https://erddap.incois.gov.in/erddap/griddap/incois_argo_10d_VAM.json?TEMP%5B(last)%5D%5B(5)%5D%5B(20.26)%5D%5B(86.67)%5D",
-     "fetched_at": "2026-12-25T17:09:02.350511+00:00",
+     "fetched_at": "2026-12-26T10:33:09.440761+00:00",
      "status": 200,
-     "latency_ms": 471,
+     "latency_ms": 1342,
      "bytes": 311,
      "file": "data\\snapshots\\paradip\\incois_argo_temp.json"
     }
@@ -176,19 +192,19 @@
     "open_meteo_marine": {
      "source": "open_meteo_marine",
      "url": "https://marine-api.open-meteo.com/v1/marine?latitude=11.62&longitude=92.73&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
-     "fetched_at": "2026-12-25T17:09:03.230977+00:00",
+     "fetched_at": "2026-12-26T10:33:10.111486+00:00",
      "status": 200,
-     "latency_ms": 278,
-     "bytes": 25317,
+     "latency_ms": 162,
+     "bytes": 25400,
      "file": "data\\snapshots\\port_blair\\open_meteo_marine.json"
     },
     "open_meteo_weather": {
      "source": "open_meteo_weather",
      "url": "https://api.open-meteo.com/v1/forecast?latitude=11.62&longitude=92.73&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
-     "fetched_at": "2026-12-25T17:09:02.964085+00:00",
+     "fetched_at": "2026-12-26T10:33:10.135852+00:00",
      "status": 200,
-     "latency_ms": 151,
-     "bytes": 19812,
+     "latency_ms": 309,
+     "bytes": 19747,
      "file": "data\\snapshots\\port_blair\\open_meteo_weather.json"
     },
     "noaa_viirs_chl": {
@@ -198,14 +214,18 @@
      "status": 200,
      "latency_ms": 16388,
      "bytes": 4859,
-     "file": "data\\snapshots\\port_blair\\noaa_viirs_chl.json"
+     "file": "data\\snapshots\\port_blair\\noaa_viirs_chl.json",
+     "refresh_failed": {
+      "at": "2026-12-26T10:34:40.023049+00:00",
+      "error": "ReadTimeout: "
+     }
     },
     "incois_argo_temp": {
      "source": "incois_argo_temp",
      "url": "https://erddap.incois.gov.in/erddap/griddap/incois_argo_10d_VAM.json?TEMP%5B(last)%5D%5B(5)%5D%5B(11.62)%5D%5B(92.73)%5D",
-     "fetched_at": "2026-12-25T17:09:02.696981+00:00",
+     "fetched_at": "2026-12-26T10:33:10.786002+00:00",
      "status": 200,
-     "latency_ms": 58,
+     "latency_ms": 242,
      "bytes": 313,
      "file": "data\\snapshots\\port_blair\\incois_argo_temp.json"
     }
@@ -218,19 +238,19 @@
     "open_meteo_marine": {
      "source": "open_meteo_marine",
      "url": "https://marine-api.open-meteo.com/v1/marine?latitude=9.15&longitude=79.4&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
-     "fetched_at": "2026-12-25T17:09:03.299299+00:00",
+     "fetched_at": "2026-12-26T10:33:10.177746+00:00",
      "status": 200,
-     "latency_ms": 207,
-     "bytes": 25921,
+     "latency_ms": 173,
+     "bytes": 25895,
      "file": "data\\snapshots\\gulf_of_mannar\\open_meteo_marine.json"
     },
     "open_meteo_weather": {
      "source": "open_meteo_weather",
      "url": "https://api.open-meteo.com/v1/forecast?latitude=9.15&longitude=79.4&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
-     "fetched_at": "2026-12-25T17:09:02.970963+00:00",
+     "fetched_at": "2026-12-26T10:33:10.160220+00:00",
      "status": 200,
-     "latency_ms": 157,
-     "bytes": 19865,
+     "latency_ms": 268,
+     "bytes": 19894,
      "file": "data\\snapshots\\gulf_of_mannar\\open_meteo_weather.json"
     },
     "noaa_viirs_chl": {
@@ -240,16 +260,380 @@
      "status": 200,
      "latency_ms": 16931,
      "bytes": 4748,
-     "file": "data\\snapshots\\gulf_of_mannar\\noaa_viirs_chl.json"
+     "file": "data\\snapshots\\gulf_of_mannar\\noaa_viirs_chl.json",
+     "refresh_failed": {
+      "at": "2026-12-26T10:34:40.067416+00:00",
+      "error": "ReadTimeout: "
+     }
     },
     "incois_argo_temp": {
      "source": "incois_argo_temp",
      "url": "https://erddap.incois.gov.in/erddap/griddap/incois_argo_10d_VAM.json?TEMP%5B(last)%5D%5B(5)%5D%5B(9.15)%5D%5B(79.4)%5D",
-     "fetched_at": "2026-12-25T17:09:02.696981+00:00",
+     "fetched_at": "2026-12-26T10:33:10.786002+00:00",
      "status": 200,
-     "latency_ms": 57,
+     "latency_ms": 245,
      "bytes": 312,
      "file": "data\\snapshots\\gulf_of_mannar\\incois_argo_temp.json"
+    }
+   }
+  },
+  "rameswaram": {
+   "lat": 9.29,
+   "lon": 79.31,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=9.29&longitude=79.31&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:10.202255+00:00",
+     "status": 200,
+     "latency_ms": 201,
+     "bytes": 25385,
+     "file": "data\\snapshots\\rameswaram\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=9.29&longitude=79.31&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:10.440949+00:00",
+     "status": 200,
+     "latency_ms": 192,
+     "bytes": 19886,
+     "file": "data\\snapshots\\rameswaram\\open_meteo_weather.json"
+    }
+   }
+  },
+  "mangalore": {
+   "lat": 12.85,
+   "lon": 74.83,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=12.85&longitude=74.83&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:10.280831+00:00",
+     "status": 200,
+     "latency_ms": 168,
+     "bytes": 25842,
+     "file": "data\\snapshots\\mangalore\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=12.85&longitude=74.83&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:10.454640+00:00",
+     "status": 200,
+     "latency_ms": 174,
+     "bytes": 19625,
+     "file": "data\\snapshots\\mangalore\\open_meteo_weather.json"
+    }
+   }
+  },
+  "malpe": {
+   "lat": 13.35,
+   "lon": 74.7,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=13.35&longitude=74.7&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:10.282341+00:00",
+     "status": 200,
+     "latency_ms": 188,
+     "bytes": 25902,
+     "file": "data\\snapshots\\malpe\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=13.35&longitude=74.7&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:10.583454+00:00",
+     "status": 200,
+     "latency_ms": 867,
+     "bytes": 19655,
+     "file": "data\\snapshots\\malpe\\open_meteo_weather.json"
+    }
+   }
+  },
+  "karwar": {
+   "lat": 14.81,
+   "lon": 74.12,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=14.81&longitude=74.12&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:10.356206+00:00",
+     "status": 200,
+     "latency_ms": 174,
+     "bytes": 25936,
+     "file": "data\\snapshots\\karwar\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=14.81&longitude=74.12&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:10.635677+00:00",
+     "status": 200,
+     "latency_ms": 498,
+     "bytes": 19551,
+     "file": "data\\snapshots\\karwar\\open_meteo_weather.json"
+    }
+   }
+  },
+  "visakhapatnam": {
+   "lat": 17.69,
+   "lon": 83.29,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=17.69&longitude=83.29&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:10.407290+00:00",
+     "status": 200,
+     "latency_ms": 209,
+     "bytes": 26196,
+     "file": "data\\snapshots\\visakhapatnam\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=17.69&longitude=83.29&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:10.636614+00:00",
+     "status": 200,
+     "latency_ms": 494,
+     "bytes": 18749,
+     "file": "data\\snapshots\\visakhapatnam\\open_meteo_weather.json"
+    }
+   }
+  },
+  "sassoon_dock": {
+   "lat": 18.92,
+   "lon": 72.83,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=18.92&longitude=72.83&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:10.455653+00:00",
+     "status": 200,
+     "latency_ms": 165,
+     "bytes": 25966,
+     "file": "data\\snapshots\\sassoon_dock\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=18.92&longitude=72.83&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:10.722498+00:00",
+     "status": 200,
+     "latency_ms": 999,
+     "bytes": 19183,
+     "file": "data\\snapshots\\sassoon_dock\\open_meteo_weather.json"
+    }
+   }
+  },
+  "porbandar": {
+   "lat": 21.64,
+   "lon": 69.6,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=21.64&longitude=69.6&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:10.475936+00:00",
+     "status": 200,
+     "latency_ms": 185,
+     "bytes": 26181,
+     "file": "data\\snapshots\\porbandar\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=21.64&longitude=69.6&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:11.136277+00:00",
+     "status": 200,
+     "latency_ms": 324,
+     "bytes": 18856,
+     "file": "data\\snapshots\\porbandar\\open_meteo_weather.json"
+    }
+   }
+  },
+  "digha": {
+   "lat": 21.62,
+   "lon": 87.52,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=21.62&longitude=87.52&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:10.534167+00:00",
+     "status": 200,
+     "latency_ms": 179,
+     "bytes": 26305,
+     "file": "data\\snapshots\\digha\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=21.62&longitude=87.52&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:11.137289+00:00",
+     "status": 200,
+     "latency_ms": 327,
+     "bytes": 18491,
+     "file": "data\\snapshots\\digha\\open_meteo_weather.json"
+    }
+   }
+  },
+  "puri": {
+   "lat": 19.8,
+   "lon": 85.83,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=19.8&longitude=85.83&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:10.625119+00:00",
+     "status": 200,
+     "latency_ms": 164,
+     "bytes": 26462,
+     "file": "data\\snapshots\\puri\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=19.8&longitude=85.83&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:11.451924+00:00",
+     "status": 200,
+     "latency_ms": 275,
+     "bytes": 18502,
+     "file": "data\\snapshots\\puri\\open_meteo_weather.json"
+    }
+   }
+  },
+  "kanyakumari": {
+   "lat": 8.08,
+   "lon": 77.55,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=8.08&longitude=77.55&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:10.626213+00:00",
+     "status": 200,
+     "latency_ms": 210,
+     "bytes": 25903,
+     "file": "data\\snapshots\\kanyakumari\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=8.08&longitude=77.55&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:11.462774+00:00",
+     "status": 200,
+     "latency_ms": 273,
+     "bytes": 19762,
+     "file": "data\\snapshots\\kanyakumari\\open_meteo_weather.json"
+    }
+   }
+  },
+  "vizhinjam": {
+   "lat": 8.38,
+   "lon": 76.99,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=8.38&longitude=76.99&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:10.665318+00:00",
+     "status": 200,
+     "latency_ms": 192,
+     "bytes": 26185,
+     "file": "data\\snapshots\\vizhinjam\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=8.38&longitude=76.99&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:11.462774+00:00",
+     "status": 200,
+     "latency_ms": 278,
+     "bytes": 19597,
+     "file": "data\\snapshots\\vizhinjam\\open_meteo_weather.json"
+    }
+   }
+  },
+  "beypore": {
+   "lat": 11.17,
+   "lon": 75.8,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=11.17&longitude=75.8&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:10.717969+00:00",
+     "status": 200,
+     "latency_ms": 179,
+     "bytes": 25925,
+     "file": "data\\snapshots\\beypore\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=11.17&longitude=75.8&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:11.720359+00:00",
+     "status": 200,
+     "latency_ms": 172,
+     "bytes": 19740,
+     "file": "data\\snapshots\\beypore\\open_meteo_weather.json"
+    }
+   }
+  },
+  "nagapattinam": {
+   "lat": 10.77,
+   "lon": 79.85,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=10.77&longitude=79.85&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:10.793246+00:00",
+     "status": 200,
+     "latency_ms": 163,
+     "bytes": 25212,
+     "file": "data\\snapshots\\nagapattinam\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=10.77&longitude=79.85&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:11.728237+00:00",
+     "status": 200,
+     "latency_ms": 161,
+     "bytes": 19727,
+     "file": "data\\snapshots\\nagapattinam\\open_meteo_weather.json"
+    }
+   }
+  },
+  "cuddalore": {
+   "lat": 11.72,
+   "lon": 79.78,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=11.72&longitude=79.78&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:10.848183+00:00",
+     "status": 200,
+     "latency_ms": 211,
+     "bytes": 25218,
+     "file": "data\\snapshots\\cuddalore\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=11.72&longitude=79.78&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:11.742798+00:00",
+     "status": 200,
+     "latency_ms": 168,
+     "bytes": 19641,
+     "file": "data\\snapshots\\cuddalore\\open_meteo_weather.json"
+    }
+   }
+  },
+  "kakinada": {
+   "lat": 16.94,
+   "lon": 82.26,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=16.94&longitude=82.26&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:10.859766+00:00",
+     "status": 200,
+     "latency_ms": 185,
+     "bytes": 25357,
+     "file": "data\\snapshots\\kakinada\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=16.94&longitude=82.26&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:11.749949+00:00",
+     "status": 200,
+     "latency_ms": 169,
+     "bytes": 19069,
+     "file": "data\\snapshots\\kakinada\\open_meteo_weather.json"
     }
    }
   },
@@ -260,19 +644,19 @@
     "open_meteo_marine": {
      "source": "open_meteo_marine",
      "url": "https://marine-api.open-meteo.com/v1/marine?latitude=9.923&longitude=76.01&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
-     "fetched_at": "2026-12-25T17:09:03.309572+00:00",
+     "fetched_at": "2026-12-26T10:33:10.902403+00:00",
      "status": 200,
-     "latency_ms": 267,
-     "bytes": 26013,
+     "latency_ms": 175,
+     "bytes": 25989,
      "file": "data\\snapshots\\kochi_offshore\\open_meteo_marine.json"
     },
     "open_meteo_weather": {
      "source": "open_meteo_weather",
      "url": "https://api.open-meteo.com/v1/forecast?latitude=9.923&longitude=76.01&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
-     "fetched_at": "2026-12-25T17:09:02.982202+00:00",
+     "fetched_at": "2026-12-26T10:33:11.892877+00:00",
      "status": 200,
-     "latency_ms": 158,
-     "bytes": 19614,
+     "latency_ms": 174,
+     "bytes": 19645,
      "file": "data\\snapshots\\kochi_offshore\\open_meteo_weather.json"
     }
    }
@@ -284,19 +668,19 @@
     "open_meteo_marine": {
      "source": "open_meteo_marine",
      "url": "https://marine-api.open-meteo.com/v1/marine?latitude=20.666&longitude=70.226&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
-     "fetched_at": "2026-12-25T17:09:03.314104+00:00",
+     "fetched_at": "2026-12-26T10:33:10.958001+00:00",
      "status": 200,
-     "latency_ms": 271,
-     "bytes": 26088,
+     "latency_ms": 158,
+     "bytes": 26102,
      "file": "data\\snapshots\\veraval_offshore\\open_meteo_marine.json"
     },
     "open_meteo_weather": {
      "source": "open_meteo_weather",
      "url": "https://api.open-meteo.com/v1/forecast?latitude=20.666&longitude=70.226&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
-     "fetched_at": "2026-12-25T17:09:03.013852+00:00",
+     "fetched_at": "2026-12-26T10:33:11.899663+00:00",
      "status": 200,
-     "latency_ms": 167,
-     "bytes": 19175,
+     "latency_ms": 173,
+     "bytes": 19222,
      "file": "data\\snapshots\\veraval_offshore\\open_meteo_weather.json"
     }
    }
@@ -308,19 +692,19 @@
     "open_meteo_marine": {
      "source": "open_meteo_marine",
      "url": "https://marine-api.open-meteo.com/v1/marine?latitude=12.998&longitude=80.55&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
-     "fetched_at": "2026-12-25T17:09:03.508867+00:00",
+     "fetched_at": "2026-12-26T10:33:11.055543+00:00",
      "status": 200,
-     "latency_ms": 199,
-     "bytes": 25479,
+     "latency_ms": 186,
+     "bytes": 25453,
      "file": "data\\snapshots\\chennai_offshore\\open_meteo_marine.json"
     },
     "open_meteo_weather": {
      "source": "open_meteo_weather",
      "url": "https://api.open-meteo.com/v1/forecast?latitude=12.998&longitude=80.55&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
-     "fetched_at": "2026-12-25T17:09:03.116226+00:00",
+     "fetched_at": "2026-12-26T10:33:11.914830+00:00",
      "status": 200,
-     "latency_ms": 152,
-     "bytes": 19533,
+     "latency_ms": 164,
+     "bytes": 19589,
      "file": "data\\snapshots\\chennai_offshore\\open_meteo_weather.json"
     }
    }
@@ -332,19 +716,19 @@
     "open_meteo_marine": {
      "source": "open_meteo_marine",
      "url": "https://marine-api.open-meteo.com/v1/marine?latitude=20.026&longitude=86.814&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
-     "fetched_at": "2026-12-25T17:09:03.513373+00:00",
+     "fetched_at": "2026-12-26T10:33:11.061784+00:00",
      "status": 200,
-     "latency_ms": 276,
-     "bytes": 26468,
+     "latency_ms": 199,
+     "bytes": 26477,
      "file": "data\\snapshots\\paradip_offshore\\open_meteo_marine.json"
     },
     "open_meteo_weather": {
      "source": "open_meteo_weather",
      "url": "https://api.open-meteo.com/v1/forecast?latitude=20.026&longitude=86.814&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
-     "fetched_at": "2026-12-25T17:09:03.127769+00:00",
+     "fetched_at": "2026-12-26T10:33:11.920396+00:00",
      "status": 200,
-     "latency_ms": 153,
-     "bytes": 18590,
+     "latency_ms": 176,
+     "bytes": 18557,
      "file": "data\\snapshots\\paradip_offshore\\open_meteo_weather.json"
     }
    }
@@ -356,19 +740,19 @@
     "open_meteo_marine": {
      "source": "open_meteo_marine",
      "url": "https://marine-api.open-meteo.com/v1/marine?latitude=11.528&longitude=92.989&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
-     "fetched_at": "2026-12-25T17:09:03.578483+00:00",
+     "fetched_at": "2026-12-26T10:33:11.079369+00:00",
      "status": 200,
-     "latency_ms": 266,
-     "bytes": 25730,
+     "latency_ms": 178,
+     "bytes": 25782,
      "file": "data\\snapshots\\port_blair_offshore\\open_meteo_marine.json"
     },
     "open_meteo_weather": {
      "source": "open_meteo_weather",
      "url": "https://api.open-meteo.com/v1/forecast?latitude=11.528&longitude=92.989&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
-     "fetched_at": "2026-12-25T17:09:03.139064+00:00",
+     "fetched_at": "2026-12-26T10:33:12.069874+00:00",
      "status": 200,
-     "latency_ms": 158,
-     "bytes": 19887,
+     "latency_ms": 162,
+     "bytes": 19810,
      "file": "data\\snapshots\\port_blair_offshore\\open_meteo_weather.json"
     }
    }
@@ -380,20 +764,380 @@
     "open_meteo_marine": {
      "source": "open_meteo_marine",
      "url": "https://marine-api.open-meteo.com/v1/marine?latitude=8.916&longitude=79.263&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
-     "fetched_at": "2026-12-25T17:09:03.587052+00:00",
+     "fetched_at": "2026-12-26T10:33:11.119494+00:00",
      "status": 200,
-     "latency_ms": 267,
-     "bytes": 26000,
+     "latency_ms": 160,
+     "bytes": 25966,
      "file": "data\\snapshots\\gulf_of_mannar_offshore\\open_meteo_marine.json"
     },
     "open_meteo_weather": {
      "source": "open_meteo_weather",
      "url": "https://api.open-meteo.com/v1/forecast?latitude=8.916&longitude=79.263&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
-     "fetched_at": "2026-12-25T17:09:03.189645+00:00",
+     "fetched_at": "2026-12-26T10:33:12.076393+00:00",
+     "status": 200,
+     "latency_ms": 174,
+     "bytes": 19910,
+     "file": "data\\snapshots\\gulf_of_mannar_offshore\\open_meteo_weather.json"
+    }
+   }
+  },
+  "rameswaram_offshore": {
+   "lat": 9.544,
+   "lon": 79.216,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=9.544&longitude=79.216&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:11.244977+00:00",
+     "status": 200,
+     "latency_ms": 182,
+     "bytes": 25415,
+     "file": "data\\snapshots\\rameswaram_offshore\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=9.544&longitude=79.216&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:12.083460+00:00",
+     "status": 200,
+     "latency_ms": 162,
+     "bytes": 19874,
+     "file": "data\\snapshots\\rameswaram_offshore\\open_meteo_weather.json"
+    }
+   }
+  },
+  "mangalore_offshore": {
+   "lat": 12.758,
+   "lon": 74.57,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=12.758&longitude=74.57&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:11.261865+00:00",
+     "status": 200,
+     "latency_ms": 205,
+     "bytes": 25899,
+     "file": "data\\snapshots\\mangalore_offshore\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=12.758&longitude=74.57&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:12.101501+00:00",
      "status": 200,
      "latency_ms": 168,
-     "bytes": 19908,
-     "file": "data\\snapshots\\gulf_of_mannar_offshore\\open_meteo_weather.json"
+     "bytes": 19766,
+     "file": "data\\snapshots\\mangalore_offshore\\open_meteo_weather.json"
+    }
+   }
+  },
+  "malpe_offshore": {
+   "lat": 13.258,
+   "lon": 74.44,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=13.258&longitude=74.44&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:11.261865+00:00",
+     "status": 200,
+     "latency_ms": 177,
+     "bytes": 25906,
+     "file": "data\\snapshots\\malpe_offshore\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=13.258&longitude=74.44&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:12.237511+00:00",
+     "status": 200,
+     "latency_ms": 161,
+     "bytes": 19879,
+     "file": "data\\snapshots\\malpe_offshore\\open_meteo_weather.json"
+    }
+   }
+  },
+  "karwar_offshore": {
+   "lat": 14.718,
+   "lon": 73.858,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=14.718&longitude=73.858&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:11.284542+00:00",
+     "status": 200,
+     "latency_ms": 171,
+     "bytes": 25966,
+     "file": "data\\snapshots\\karwar_offshore\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=14.718&longitude=73.858&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:12.248408+00:00",
+     "status": 200,
+     "latency_ms": 169,
+     "bytes": 19836,
+     "file": "data\\snapshots\\karwar_offshore\\open_meteo_weather.json"
+    }
+   }
+  },
+  "visakhapatnam_offshore": {
+   "lat": 17.516,
+   "lon": 83.507,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=17.516&longitude=83.507&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:11.431926+00:00",
+     "status": 200,
+     "latency_ms": 186,
+     "bytes": 26181,
+     "file": "data\\snapshots\\visakhapatnam_offshore\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=17.516&longitude=83.507&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:12.248408+00:00",
+     "status": 200,
+     "latency_ms": 177,
+     "bytes": 19090,
+     "file": "data\\snapshots\\visakhapatnam_offshore\\open_meteo_weather.json"
+    }
+   }
+  },
+  "sassoon_dock_offshore": {
+   "lat": 18.785,
+   "lon": 72.583,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=18.785&longitude=72.583&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:11.449121+00:00",
+     "status": 200,
+     "latency_ms": 193,
+     "bytes": 26009,
+     "file": "data\\snapshots\\sassoon_dock_offshore\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=18.785&longitude=72.583&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:12.269152+00:00",
+     "status": 200,
+     "latency_ms": 168,
+     "bytes": 19371,
+     "file": "data\\snapshots\\sassoon_dock_offshore\\open_meteo_weather.json"
+    }
+   }
+  },
+  "porbandar_offshore": {
+   "lat": 21.406,
+   "lon": 69.455,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=21.406&longitude=69.455&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:11.462774+00:00",
+     "status": 200,
+     "latency_ms": 168,
+     "bytes": 26113,
+     "file": "data\\snapshots\\porbandar_offshore\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=21.406&longitude=69.455&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:12.402218+00:00",
+     "status": 200,
+     "latency_ms": 161,
+     "bytes": 19165,
+     "file": "data\\snapshots\\porbandar_offshore\\open_meteo_weather.json"
+    }
+   }
+  },
+  "digha_offshore": {
+   "lat": 21.366,
+   "lon": 87.619,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=21.366&longitude=87.619&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:11.472435+00:00",
+     "status": 200,
+     "latency_ms": 196,
+     "bytes": 26282,
+     "file": "data\\snapshots\\digha_offshore\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=21.366&longitude=87.619&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:12.425237+00:00",
+     "status": 200,
+     "latency_ms": 173,
+     "bytes": 18579,
+     "file": "data\\snapshots\\digha_offshore\\open_meteo_weather.json"
+    }
+   }
+  },
+  "puri_offshore": {
+   "lat": 19.546,
+   "lon": 85.928,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=19.546&longitude=85.928&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:11.621623+00:00",
+     "status": 200,
+     "latency_ms": 182,
+     "bytes": 26524,
+     "file": "data\\snapshots\\puri_offshore\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=19.546&longitude=85.928&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:12.433739+00:00",
+     "status": 200,
+     "latency_ms": 169,
+     "bytes": 18677,
+     "file": "data\\snapshots\\puri_offshore\\open_meteo_weather.json"
+    }
+   }
+  },
+  "kanyakumari_offshore": {
+   "lat": 7.814,
+   "lon": 77.597,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=7.814&longitude=77.597&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:11.637570+00:00",
+     "status": 200,
+     "latency_ms": 160,
+     "bytes": 25744,
+     "file": "data\\snapshots\\kanyakumari_offshore\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=7.814&longitude=77.597&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:12.443981+00:00",
+     "status": 200,
+     "latency_ms": 166,
+     "bytes": 19915,
+     "file": "data\\snapshots\\kanyakumari_offshore\\open_meteo_weather.json"
+    }
+   }
+  },
+  "vizhinjam_offshore": {
+   "lat": 8.207,
+   "lon": 76.781,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=8.207&longitude=76.781&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:11.642997+00:00",
+     "status": 200,
+     "latency_ms": 177,
+     "bytes": 25930,
+     "file": "data\\snapshots\\vizhinjam_offshore\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=8.207&longitude=76.781&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:12.562686+00:00",
+     "status": 200,
+     "latency_ms": 161,
+     "bytes": 19722,
+     "file": "data\\snapshots\\vizhinjam_offshore\\open_meteo_weather.json"
+    }
+   }
+  },
+  "beypore_offshore": {
+   "lat": 11.078,
+   "lon": 75.542,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=11.078&longitude=75.542&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:11.675204+00:00",
+     "status": 200,
+     "latency_ms": 195,
+     "bytes": 26062,
+     "file": "data\\snapshots\\beypore_offshore\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=11.078&longitude=75.542&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:12.599574+00:00",
+     "status": 200,
+     "latency_ms": 171,
+     "bytes": 19796,
+     "file": "data\\snapshots\\beypore_offshore\\open_meteo_weather.json"
+    }
+   }
+  },
+  "nagapattinam_offshore": {
+   "lat": 10.77,
+   "lon": 80.125,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=10.77&longitude=80.125&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:11.803227+00:00",
+     "status": 200,
+     "latency_ms": 163,
+     "bytes": 25260,
+     "file": "data\\snapshots\\nagapattinam_offshore\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=10.77&longitude=80.125&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:12.605670+00:00",
+     "status": 200,
+     "latency_ms": 171,
+     "bytes": 19783,
+     "file": "data\\snapshots\\nagapattinam_offshore\\open_meteo_weather.json"
+    }
+   }
+  },
+  "cuddalore_offshore": {
+   "lat": 11.673,
+   "lon": 80.051,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=11.673&longitude=80.051&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:11.806895+00:00",
+     "status": 200,
+     "latency_ms": 180,
+     "bytes": 25310,
+     "file": "data\\snapshots\\cuddalore_offshore\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=11.673&longitude=80.051&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:12.610532+00:00",
+     "status": 200,
+     "latency_ms": 170,
+     "bytes": 19677,
+     "file": "data\\snapshots\\cuddalore_offshore\\open_meteo_weather.json"
+    }
+   }
+  },
+  "kakinada_offshore": {
+   "lat": 17.032,
+   "lon": 82.525,
+   "sources": {
+    "open_meteo_marine": {
+     "source": "open_meteo_marine",
+     "url": "https://marine-api.open-meteo.com/v1/marine?latitude=17.032&longitude=82.525&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,wind_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction&past_days=7&forecast_days=8&timezone=UTC",
+     "fetched_at": "2026-12-26T10:33:11.827068+00:00",
+     "status": 200,
+     "latency_ms": 174,
+     "bytes": 26021,
+     "file": "data\\snapshots\\kakinada_offshore\\open_meteo_marine.json"
+    },
+    "open_meteo_weather": {
+     "source": "open_meteo_weather",
+     "url": "https://api.open-meteo.com/v1/forecast?latitude=17.032&longitude=82.525&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,precipitation,weather_code,cape&wind_speed_unit=kn&past_days=7&forecast_days=8&timezone=UTC&cell_selection=sea",
+     "fetched_at": "2026-12-26T10:33:12.729010+00:00",
+     "status": 200,
+     "latency_ms": 161,
+     "bytes": 19281,
+     "file": "data\\snapshots\\kakinada_offshore\\open_meteo_weather.json"
     }
    }
   }
@@ -402,9 +1146,9 @@
   "incois_pfz_lines": {
    "source": "incois_pfz_lines",
    "url": "https://incois.gov.in/geoserver/PFZ_Automation/ows?service=WFS&version=1.1.0&request=GetFeature&typeName=PFZ_Automation:pfzlines&outputFormat=application/json",
-   "fetched_at": "2026-12-25T17:09:01.769924+00:00",
+   "fetched_at": "2026-12-26T10:33:08.724497+00:00",
    "status": 200,
-   "latency_ms": 436,
+   "latency_ms": 450,
    "bytes": 1279496,
    "file": "data\\snapshots\\incois_pfz_lines.json"
   }

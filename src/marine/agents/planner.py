@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field
 from marine.agents.llm import LLM, LLMUnavailable, complete_structured
 from marine.risk.thresholds import VesselClass
 from marine.tools.locations import LocationQuery, ResolvedLocation, resolve_location
-from marine.tools.windows import Day, DayPart
+from marine.tools.windows import Day, DayPart, part_or_default
 
 
 class Intent(StrEnum):
@@ -255,6 +255,7 @@ DAY_WORDS: dict[str, Day] = {
     "today": "today",
     "aaj": "today",
     "now": "today",
+    "abhi": "today",  # Hindi "abhi" — right now
 }
 PART_WORDS: dict[str, DayPart] = {
     "early morning": "early_morning",
@@ -280,7 +281,7 @@ FISH_FINDING = re.compile(
 # Hindi typed in Latin letters ("Kal subah Porbandar se boat nikalna safe hai kya?"). Two or
 # more of these words → answer in Hindi. Deterministic, so it needs no model call.
 HINGLISH = frozenset(
-    "kal aaj parso subah shaam raat dopahar hai hain kya kaisa kaise kitna kitni kitne nahi "
+    "kal aaj abhi parso subah shaam raat dopahar hai hain kya kaisa kaise kitna kitni kitne nahi "
     "mein se ko jana jaana jaun nikalna nikal machli machhli samundar samudra mausam hoga "
     "hogi rahega chahiye sakta sakte".split()
 )
@@ -401,7 +402,7 @@ def fast_plan(query: str) -> Plan | None:
         return None
     loc = _find_location(q)
     day: Day = _day(q)
-    part: DayPart = next((p for w, p in PART_WORDS.items() if w in q), "morning")
+    part = part_or_default(day, next((p for w, p in PART_WORDS.items() if w in q), None))
     vessel = next((v for w, v in VESSEL_WORDS.items() if w in q), None)
     m = re.search(r"(\d{1,2}(?:\.\d)?)\s*(?:m|metre|meter)\b", q)
     if vessel is None and m:
@@ -446,7 +447,7 @@ Rules:
 - `language`: ISO 639-1 of the user's message (ta, hi, ml, te, kn, mr, gu, or, bn, en).
 - `english_query`: faithful English translation.
 - `location_name`: the place name in LATIN SCRIPT (English spelling, e.g. "Rameswaram", "Kochi", "Veraval"), with any case suffix removed — never Tamil/Devanagari/Malayalam script — or null.
-- `day` / `part`: default tomorrow / morning when not stated. Fishermen leave before dawn: "early morning" = 03:00–08:00.
+- `day` / `part`: default tomorrow / morning when not stated. For "now", or "today" with no part of the day named, use today / now. Fishermen leave before dawn: "early morning" = 03:00–08:00.
 - `vessel`: traditional (canoe, catamaran, vallam, fibre boat, < 12 m), motorised (12–20 m), mechanised (trawler, > 20 m), or null.
 - `heading_deg` / `speed_kt` only if stated."""
 

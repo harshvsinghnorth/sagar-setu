@@ -3,13 +3,14 @@ answer from the committed snapshot; `live_from_snapshot` serves snapshot payload
 they were live. Neither test touches the real internet."""
 
 import json
+import re
 from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
 
 from marine.config import SNAPSHOT_DIR
-from marine.fixtures import GULF_OF_MANNAR, HARBOURS
+from marine.fixtures import GULF_OF_MANNAR, HARBOURS, KNOWN_PORTS
 from marine.risk.thresholds import Level, VesselClass
 from marine.sources import base
 from marine.tools import (
@@ -141,6 +142,16 @@ def test_named_window_today_rolls_forward_if_already_past():
     assert s.astimezone(UTC).day == 15 and s.hour == 23  # tomorrow's morning
 
 
+def test_now_is_the_next_hours_even_across_midnight():
+    now = datetime(2026, 9, 15, 10, 50, tzinfo=UTC)  # 16:20 IST
+    s, e = named_window("today", "now", now=now)
+    assert s == datetime(2026, 9, 15, 10, 30, tzinfo=UTC) and e - s == timedelta(hours=6)
+    late = datetime(2026, 9, 15, 17, 0, tzinfo=UTC)  # 22:30 IST
+    s, e = named_window("today", "now", now=late)
+    assert s <= late < e and e - s == timedelta(hours=6)
+    assert named_window("tomorrow", "now", now=now) == named_window("tomorrow", "morning", now=now)
+
+
 # -- safety briefing offline -----------------------------------------------------------------------
 
 
@@ -161,17 +172,29 @@ async def test_offline_briefing_answers_from_snapshot_and_says_so(offline):
     assert ctx.ledger.sources()["open_meteo/marine"] == "snapshot"
 
 
-async def test_offline_briefing_far_from_any_snapshot_point_still_answers_and_labels_distance(
-    offline,
-):
+async def test_offline_another_harbours_forecast_is_never_borrowed(offline):
+    """It used to be, however far: Kakinada was answered GO from Chennai's sea, 496 km away."""
     ctx = ToolContext()
     s, e = snapshot_window()
-    brief = await safety_briefing(ctx, RiskQuery(lat=15.0, lon=73.5, start=s, end=e))  # off Goa
-    obs = ctx.ledger.series("significant_wave_height")[0]
-    assert obs.provenance == "snapshot"
-    assert "snapshot point" in obs.note and "km away" in obs.note
-    assert obs.distance_km > 100  # honest: the grid node is far from Goa
-    assert brief.verdict.status == "verdict"
+    brief = await safety_briefing(ctx, RiskQuery(lat=15.5, lon=73.7, start=s, end=e))  # off Goa
+    v = brief.verdict
+    assert v.status == "insufficient_data" and v.level >= Level.CAUTION
+    assert not ctx.ledger.series("significant_wave_height")
+    why = next(m.reason for m in ctx.ledger.missing if m.variable == "significant_wave_height")
+    assert "the nearest saved copy is for Karwar" in why and "too far to use (limit 25 km)" in why
+    assert v.reasons[0].startswith("no forecast for this place: the weather service could not be")
+    assert v.reasons[0].endswith("km away, too far to use") and "Karwar" in v.reasons[0]
+
+
+async def test_offline_every_major_harbour_has_its_own_copy(offline):
+    s, e = snapshot_window()
+    for name, (lat, lon) in {**HARBOURS, **KNOWN_PORTS}.items():
+        ctx = ToolContext()
+        v = (await safety_briefing(ctx, RiskQuery(lat=lat, lon=lon, start=s, end=e))).verdict
+        assert v.status == "verdict" and len(v.places) == 2, name
+        for var in ("significant_wave_height", "offshore_wave_height"):
+            note = ctx.ledger.series(var)[0].note
+            assert int(re.search(r"snapshot point, (\d+) km away", note)[1]) <= 25, (name, note)
 
 
 async def test_offline_pfz_from_snapshot(offline):

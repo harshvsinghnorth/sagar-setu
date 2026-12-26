@@ -1619,6 +1619,9 @@ is the summary; the steps after it hold the details.
 | 49 | Compared the wave forecast with satellite measurements over 13 months | done |
 | 50 | Found published safety limits, and a mistake in how wind was read | done |
 | 51 | Rebuilt the safety engine: new limits, two places checked, wind mistake fixed | done |
+| 52 | Offline, stopped using another harbour's forecast from far away | done |
+| 53 | Added thunder reported by coastal airports | done |
+| 54 | "Now" and "today" are answered for today, not tomorrow | done |
 
 ## The three ideas, in plain words
 
@@ -1661,9 +1664,12 @@ wind found further from land.
 
 ## What comes next
 
-- **Agreed:** thunder reports from coastal airports, then border alerts from the phone's own GPS.
-- **Suggested, not decided:** online hosting so that phones can open the app, follow-up questions,
-  and a limit on how far away the offline data may come from.
+- **Paused on 26 December 2026, to come back to:** a phone app with a border alarm. It must keep
+  tracking after the app is closed, which a website cannot do, so it has to be an Android app: our
+  web pages inside it, plus a small tracking part that checks the saved border line on the phone
+  with no internet. Android Studio is already on the laptop. Before starting: change the "no native
+  mobile app" rule in `CLAUDE.md`, and find an Android phone to test on.
+- **Suggested, not decided:** online hosting so that phones can open the app, and follow-up questions.
 
 ## The steps in detail
 
@@ -1858,3 +1864,65 @@ belong to the old limits and one place. The semester 1 documents still quote 2.5
   border crossing in 94.5 min. The verdict card showed it, in English.
 
 275 tests pass, lint and type check clean, checked in the browser in English and Tamil.
+
+### Step 52 · Offline: no forecast borrowed from far away (2026-12-26)
+
+With no network, a harbour with no saved copy was answered from the nearest one, however far:
+Kakinada got GO from Chennai's sea, 496 km away.
+
+**How far is too far, measured.** 60 landing centres, 15 June to 15 September 2026, waves,
+steepness, wind and gusts. Of the mornings that were not GO at a place, the share on which another
+place's forecast would have said GO:
+
+| distance between the two | says GO wrongly |
+|---|---|
+| 0–25 km | 14 % |
+| 25–50 km | 24 % |
+| 50–75 km | 34 % |
+| 100–150 km | 43 % |
+| 150–200 km | 50 % |
+
+**Built.** A saved copy now answers only within 25 km (`SNAPSHOT_MAX_KM`; 100 km for the coarse Argo
+grid). The 25 km is our choice from this table, and 14 % is not zero. Beyond it the verdict is never
+GO, and the answer says why, in all four languages: "the nearest saved copy is for Sassoon Dock,
+212 km away, too far to use". One failed forecast is now one item under "Not available", not twenty.
+
+**Every major harbour has its own copy:** 15 more, near and 30 km out. 254 of the 1,223 landing
+centres are now covered at both places; the rest get an honest "no forecast" when offline.
+
+- *Fixed:* `scripts/snapshot.py` waited 90 s on a server that did not answer. Now 30 s.
+- NOAA's chlorophyll server timed out for all six points today, so those copies stay from 25 December.
+
+### Step 53 · Thunder reported by airports (2026-12-26)
+
+`sources/metar.py`: airport weather reports from aviationweather.gov, no key. One request covers the
+whole coast; most airports report every 30 minutes. It is the only *observed* lightning we have;
+official warnings are forecasts.
+
+- **Rule.** Thunder reported in the last hour, for a trip starting within 3 hours: DO NOT SAIL within
+  50 km of the airport, CAUTION within 100 km. Those are the project's own bands for strikes.
+- **Why 3 hours, measured.** 9 coastal airports, June to November 2026: after a report of thunder,
+  thunder was reported again in the 1st, 2nd and 3rd hour in 78 %, 48 % and 32 % of cases, against
+  3 % of all reports.
+- **It can only make the verdict stricter.** A quiet airport is written in the ledger and never in the
+  answer. Only 26 % of landing centres have a reporting airport within 50 km, 61 % within 100 km.
+- **How often it speaks.** At Kochi, Chennai and Port Blair, for someone asking at 05:00: 1, 7 and 4 of
+  182 days. At 15:00: 5, 6 and 7.
+- *Caught before building:* a report can end with a short forecast, "TEMPO TSRA" (thunder possible).
+  That is cut off first, or a forecast would have counted as thunder heard.
+
+Tested with the real reports of 20 October 2026, when Kochi and Chennai both had thunder from 19:00 to
+22:30 IST. **The Tamil, Hindi and Malayalam wording needs a native speaker's check.**
+
+### Step 54 · "Now" was answered with tomorrow (2026-12-26)
+
+Found by trying Step 53 in the app. "Is it safe to go out from Kochi **now**?" was read as "today,
+morning"; in the afternoon that has passed, so it rolled on to tomorrow morning. The date was shown,
+but it was the wrong day. That afternoon the old answer was GO, for tomorrow; the right one was
+CAUTION, for 2.82 km visibility and a forecast thunderstorm.
+
+"Now", and "today" with no part of the day named, are now the next 6 hours (our own choice), in English,
+Tamil, Hindi and Malayalam. "This evening" and "tomorrow" work as before.
+
+310 tests pass, lint and type check clean. The offline question bank still understands all 44 questions
+that need no model. Checked in the browser, online and offline.

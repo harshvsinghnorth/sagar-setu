@@ -35,7 +35,7 @@ from marine.geo.boundaries import IMBL_TYPES
 from marine.geo.offshore import offshore_point
 from marine.graph import ask_streaming
 from marine.risk.thresholds import TABLE_SOURCE, TABLES, VesselClass
-from marine.sources import gdacs, incois_pfz, sachet
+from marine.sources import gdacs, incois_pfz, metar, sachet
 from marine.sources.base import PointQuery
 from marine.sources.open_meteo import OpenMeteoMarine, OpenMeteoWeather
 from marine.tools import ToolContext
@@ -58,6 +58,7 @@ async def prewarm() -> None:
     for name, fetch in (
         ("cyclones", gdacs.fetch_active_storms),
         ("warnings", sachet.fetch_lightning_warnings),
+        ("airports", metar.fetch_airport_reports),
     ):
         try:
             await fetch()

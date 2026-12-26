@@ -158,30 +158,36 @@ PARAMS = {
 # What could not be checked: gap variable names → words.
 GAPS = {
     "ta": {
+        "forecast": "அலை, காற்று, வானிலை முன்னறிவிப்பு",
         "offshore_conditions": "கடலில் தொலைவில் உள்ள நிலை",
         "near_shore_conditions": "கரைக்கு அருகில் உள்ள நிலை",
         "lightning_strikes": "மின்னல் விழுந்த இடங்களின் தரவு",
         "lightning_warnings": "அதிகாரப்பூர்வ மின்னல் எச்சரிக்கைகள்",
+        "airport_thunder": "விமான நிலையங்களின் இடி அறிக்கைகள்",
         "lightning": "மின்னல்",
         "cyclone": "புயல்",
         "chlorophyll": "பச்சையம்",
         "disagreement": "தரவு மூலங்களுக்கிடையே முரண்பாடு",
     },
     "hi": {
+        "forecast": "लहरों, हवा और मौसम का पूर्वानुमान",
         "offshore_conditions": "समुद्र में दूर के हालात",
         "near_shore_conditions": "किनारे के पास के हालात",
         "lightning_strikes": "बिजली गिरने की जगहों का डेटा",
         "lightning_warnings": "आधिकारिक बिजली चेतावनियाँ",
+        "airport_thunder": "हवाई अड्डों से गरज की ख़बरें",
         "lightning": "बिजली (तड़ित)",
         "cyclone": "चक्रवात",
         "chlorophyll": "क्लोरोफिल",
         "disagreement": "डेटा स्रोतों में अंतर",
     },
     "ml": {
+        "forecast": "തിരമാല, കാറ്റ്, കാലാവസ്ഥ എന്നിവയുടെ പ്രവചനം",
         "offshore_conditions": "കടലിൽ അകലെയുള്ള നില",
         "near_shore_conditions": "തീരത്തിനടുത്തുള്ള നില",
         "lightning_strikes": "ഇടിമിന്നൽ വീണ സ്ഥലങ്ങളുടെ ഡാറ്റ",
         "lightning_warnings": "ഔദ്യോഗിക ഇടിമിന്നൽ മുന്നറിയിപ്പുകൾ",
+        "airport_thunder": "വിമാനത്താവളങ്ങളിൽ നിന്നുള്ള ഇടി റിപ്പോർട്ടുകൾ",
         "lightning": "ഇടിമിന്നൽ",
         "cyclone": "ചുഴലിക്കാറ്റ്",
         "chlorophyll": "ക്ലോറോഫിൽ",
@@ -548,6 +554,11 @@ H: dict[str, dict[str, str]] = {
         "l_later": "மின்னல் சரிபார்ப்பு: அதிகாரப்பூர்வ எச்சரிக்கைகள் சில மணி நேரம் முன்புதான் வெளியிடப்படும்; இந்த நேரத்துக்கு இன்னும் எதுவும் இருக்க முடியாது",
         "l_covers": "மின்னல் சரிபார்ப்பு: {sender} வெளியிட்ட அதிகாரப்பூர்வ எச்சரிக்கை ({kind}) இந்தப் பகுதிக்கு {t} IST வரை நடைமுறையில் உள்ளது",
         "l_near": "மின்னல் சரிபார்ப்பு: {sender} வெளியிட்ட அதிகாரப்பூர்வ எச்சரிக்கை ({kind}) இங்கிருந்து {d} {km} தொலைவில், {t} IST வரை நடைமுறையில் உள்ளது",
+        "r_nofc": "இந்த இடத்துக்கு முன்னறிவிப்பு இல்லை: வானிலை சேவையைத் தொடர்புகொள்ள முடியவில்லை",
+        "r_notime": "அந்த நேரத்துக்கு இந்த இடத்துக்கான முன்னறிவிப்பு இல்லை",
+        "r_copy": "; சேமித்து வைத்ததில் மிக அருகிலுள்ளது {place} இடத்துக்கானது, {d} {km} தொலைவில் — பயன்படுத்த முடியாத அளவு தூரம்",
+        "l_thunder": "மின்னல் சரிபார்ப்பு: இங்கிருந்து {d} {km} தொலைவில் உள்ள {name} விமான நிலையத்தில் {t} IST மணிக்கு இடி பதிவானது",
+        "r_thunder": "{name} விமான நிலையத்தில் இடி பதிவானது, {d} {km} தொலைவில் — {k} வரம்பான {c} {km}-க்குள்",
         "r_covers": "அதிகாரப்பூர்வ மின்னல் எச்சரிக்கை இந்தப் பகுதிக்கு நடைமுறையில் உள்ளது",
         "r_near": "அதிகாரப்பூர்வ மின்னல் எச்சரிக்கை {d} {km} தொலைவில் — {c} {km} எச்சரிக்கை தூரத்துக்குள்",
         "r_proxy": "அதிகாரப்பூர்வ மின்னல் எச்சரிக்கை இல்லை; ஆனால் வானிலை மாதிரியில் இடிமின்னல் அறிகுறி ({detail})",
@@ -567,6 +578,11 @@ H: dict[str, dict[str, str]] = {
         "l_later": "बिजली जाँच: आधिकारिक चेतावनियाँ कुछ घंटे पहले ही जारी होती हैं; इस समय के लिए अभी कोई नहीं हो सकती",
         "l_covers": "बिजली जाँच: {sender} की आधिकारिक चेतावनी ({kind}) इस इलाके पर {t} IST तक लागू है",
         "l_near": "बिजली जाँच: {sender} की आधिकारिक चेतावनी ({kind}) यहाँ से {d} {km} दूर है, {t} IST तक लागू",
+        "r_nofc": "इस जगह का पूर्वानुमान नहीं है: मौसम सेवा से संपर्क नहीं हो सका",
+        "r_notime": "उस समय के लिए इस जगह का पूर्वानुमान नहीं है",
+        "r_copy": "; सहेजे हुए में सबसे नज़दीकी {place} का है, {d} {km} दूर — इस्तेमाल के लिए बहुत दूर",
+        "l_thunder": "बिजली जाँच: यहाँ से {d} {km} दूर {name} हवाई अड्डे पर {t} IST बजे गरज दर्ज हुई",
+        "r_thunder": "{name} हवाई अड्डे पर गरज दर्ज हुई, {d} {km} दूर — {k} स्तर {c} {km} के अंदर",
         "r_covers": "आधिकारिक बिजली चेतावनी इस इलाके पर लागू है",
         "r_near": "आधिकारिक बिजली चेतावनी {d} {km} दूर — {c} {km} की सावधानी दूरी के अंदर",
         "r_proxy": "कोई आधिकारिक बिजली चेतावनी नहीं; पर मौसम मॉडल में आँधी-तूफ़ान का संकेत है ({detail})",
@@ -586,6 +602,11 @@ H: dict[str, dict[str, str]] = {
         "l_later": "ഇടിമിന്നൽ പരിശോധന: ഔദ്യോഗിക മുന്നറിയിപ്പുകൾ ഏതാനും മണിക്കൂർ മുമ്പ് മാത്രമേ നൽകൂ; ഈ സമയത്തേക്ക് ഇതുവരെ ഒന്നും ഉണ്ടാകില്ല",
         "l_covers": "ഇടിമിന്നൽ പരിശോധന: {sender} നൽകിയ ഔദ്യോഗിക മുന്നറിയിപ്പ് ({kind}) ഈ പ്രദേശത്ത് {t} IST വരെ നിലവിലുണ്ട്",
         "l_near": "ഇടിമിന്നൽ പരിശോധന: {sender} നൽകിയ ഔദ്യോഗിക മുന്നറിയിപ്പ് ({kind}) ഇവിടെ നിന്ന് {d} {km} അകലെ, {t} IST വരെ നിലവിലുണ്ട്",
+        "r_nofc": "ഈ സ്ഥലത്തിന് പ്രവചനം ഇല്ല: കാലാവസ്ഥാ സേവനവുമായി ബന്ധപ്പെടാനായില്ല",
+        "r_notime": "ആ സമയത്തേക്ക് ഈ സ്ഥലത്തിന് പ്രവചനം ഇല്ല",
+        "r_copy": "; സൂക്ഷിച്ചതിൽ ഏറ്റവും അടുത്തുള്ളത് {place} എന്ന സ്ഥലത്തിന്റേതാണ്, {d} {km} അകലെ — ഉപയോഗിക്കാൻ കഴിയാത്തത്ര ദൂരം",
+        "l_thunder": "ഇടിമിന്നൽ പരിശോധന: ഇവിടെ നിന്ന് {d} {km} അകലെയുള്ള {name} വിമാനത്താവളത്തിൽ {t} IST-ന് ഇടി രേഖപ്പെടുത്തി",
+        "r_thunder": "{name} വിമാനത്താവളത്തിൽ ഇടി രേഖപ്പെടുത്തി, {d} {km} അകലെ — {k} പരിധിയായ {c} {km} ഉള്ളിൽ",
         "r_covers": "ഔദ്യോഗിക ഇടിമിന്നൽ മുന്നറിയിപ്പ് ഈ പ്രദേശത്ത് നിലവിലുണ്ട്",
         "r_near": "ഔദ്യോഗിക ഇടിമിന്നൽ മുന്നറിയിപ്പ് {d} {km} അകലെ — {c} {km} ജാഗ്രതാ ദൂരത്തിനുള്ളിൽ",
         "r_proxy": "ഔദ്യോഗിക ഇടിമിന്നൽ മുന്നറിയിപ്പ് ഇല്ല; പക്ഷേ കാലാവസ്ഥാ മോഡലിൽ ഇടിമിന്നൽ സൂചന ({detail})",
@@ -654,7 +675,22 @@ _HAZARD = [
             r"away, in force until (?P<t>\d{2}:\d{2}) IST$"
         ),
     ),
+    (
+        "l_thunder",
+        re.compile(
+            rf"^lightning check: thunder reported at (?P<name>.+?) airport, (?P<d>{_NUM}) km away, "
+            r"at (?P<t>\d{2}:\d{2}) IST$"
+        ),
+    ),
 ]
+_R_NOFC = re.compile(
+    r"^no forecast for this place: the weather service could not be reached"
+    rf"(?:, and the nearest saved copy is for (?P<place>.+?), (?P<d>{_NUM}) km away, too far to use)?$"
+)
+_R_THUNDER = re.compile(
+    rf"^thunder reported at (?P<name>.+?) airport, (?P<d>{_NUM}) km away, inside the "
+    rf"(?P<c>{_NUM}) km (?P<k>no-go|caution) distance$"
+)
 _R_COVERS = re.compile(r"^official lightning warning covers this area(?P<who> \(.+\))?$")
 _R_NEAR = re.compile(
     rf"^official lightning warning (?P<d>{_NUM}) km away, inside the (?P<c>{_NUM}) km caution "
@@ -826,6 +862,17 @@ class Localizer:
             return self.t["thunder"].format(detail=line.split(": ", 1)[1])
         if line.startswith(_PROXY_CHECKED):
             return self.h["r_proxy"].format(detail=line[len(_PROXY_CHECKED) :])
+        if line == "no forecast for this place at that time":
+            return self.h["r_notime"]
+        m = _R_NOFC.match(line)
+        if m:
+            copy = self.h["r_copy"].format(place=m["place"], d=m["d"], km=self.unit("km"))
+            return self.h["r_nofc"] + (copy if m["place"] else "")
+        m = _R_THUNDER.match(line)
+        if m:
+            return self.h["r_thunder"].format(
+                name=m["name"], d=m["d"], c=m["c"], k=self.t[m["k"]], km=self.unit("km")
+            )
         m = _R_COVERS.match(line)
         if m:
             return self.h["r_covers"] + (m["who"] or "")

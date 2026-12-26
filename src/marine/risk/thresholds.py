@@ -145,6 +145,13 @@ TABLES: dict[VesselClass, Thresholds] = {
 # approximately, so the same distance is applied one level lower. Not from a cited source.
 LIGHTNING_WARNING_CAUTION_KM = 50.0
 
+# Thunder REPORTED by an airport (METAR) is observed lightning, so it takes the specification's
+# own bands for strikes (`lightning_km`: 50 and 100 km), measured to the airport. It counts for a
+# window that starts within this many hours. Measured at 9 coastal airports, Jun-Nov 2026
+# (BUILD_LOG Step 53): after a report of thunder, thunder was reported again during the 1st, 2nd
+# and 3rd hour in 78 %, 48 % and 32 % of cases, against 3 % of all reports.
+THUNDER_AHEAD_H = 3.0
+
 # Open-Meteo WMO weather codes that mean thunderstorm — a convective proxy, NOT lightning data.
 THUNDERSTORM_CODES = {95, 96, 99}
 # CAPE (J/kg) above which convection is likely enough to flag caution when we have no

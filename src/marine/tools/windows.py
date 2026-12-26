@@ -8,10 +8,11 @@ from zoneinfo import ZoneInfo
 
 IST = ZoneInfo("Asia/Kolkata")
 
-DayPart = Literal["early_morning", "morning", "afternoon", "evening", "night", "all_day"]
+DayPart = Literal["now", "early_morning", "morning", "afternoon", "evening", "night", "all_day"]
 Day = Literal["today", "tomorrow", "day_after"]
 
 # Local hours, [start, end). Small-craft trips typically leave before dawn.
+# "now" is not here: it is the next NOW_HOURS from the current hour.
 DAY_PARTS: dict[DayPart, tuple[int, int]] = {
     "early_morning": (3, 8),
     "morning": (5, 12),
@@ -20,6 +21,13 @@ DAY_PARTS: dict[DayPart, tuple[int, int]] = {
     "night": (21, 27),  # 21:00 → 03:00 next day
     "all_day": (0, 24),
 }
+NOW_HOURS = 6  # our own choice: about as long as the other parts of the day
+
+
+def part_or_default(day: Day, stated: DayPart | None) -> DayPart:
+    """The part of the day a question is about when it does not name one. "Today" and "now" are
+    the hours just ahead; asked in the afternoon, they used to be answered with tomorrow."""
+    return stated or ("now" if day == "today" else "morning")
 
 
 def named_window(
@@ -27,6 +35,11 @@ def named_window(
 ) -> tuple[datetime, datetime]:
     """UTC (start, end) for e.g. ("tomorrow", "morning") in Indian Standard Time."""
     now_ist = (now or datetime.now(UTC)).astimezone(IST)
+    if part == "now":
+        if day == "today":
+            start = now_ist.replace(minute=0, second=0, microsecond=0)
+            return start.astimezone(UTC), (start + timedelta(hours=NOW_HOURS)).astimezone(UTC)
+        part = "morning"  # "now" on another day means nothing
     offset = {"today": 0, "tomorrow": 1, "day_after": 2}[day]
     base = now_ist.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=offset)
     h0, h1 = DAY_PARTS[part]

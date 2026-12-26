@@ -30,6 +30,7 @@ from marine.agents.planner import (
 from marine.risk.thresholds import VesselClass
 from marine.tools import LocationQuery, ResolvedLocation, resolve_location
 from marine.tools.locations import find_indic_place, starts_a_word
+from marine.tools.windows import part_or_default
 
 SUPPORTED = ("ta", "hi", "ml")
 
@@ -320,8 +321,8 @@ def indic_plan(query: str) -> Plan | None:
         intent=intent,
         location_name=loc[0] if loc else None,
         location=loc[1] if loc else None,
-        day=_first(DAY_WORDS, q) or "tomorrow",
-        part=_first(PART_WORDS, q) or "morning",
+        day=(day := _first(DAY_WORDS, q) or "tomorrow"),
+        part=part_or_default(day, _first(PART_WORDS, q)),
         vessel=vessel,
         heading_deg=float(heading) if heading is not None and sm else None,
         speed_kt=float(sm.group(1)) if sm else None,

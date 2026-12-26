@@ -1,0 +1,164 @@
+[
+{
+"icaoId": "VOCI",
+"obsTime": 1792501200,
+"reportTime": "2026-10-20T13:00:00+00:00",
+"rawOb": "METAR VOCI 201300Z 29006KT 5000 BR FEW012 SCT020 FEW025CB 26/26 Q1010 NOSIG",
+"lat": 10.152,
+"lon": 76.402,
+"name": "Cochin Intl, KL, IN"
+},
+{
+"icaoId": "VOMM",
+"obsTime": 1792501200,
+"reportTime": "2026-10-20T13:00:00+00:00",
+"rawOb": "METAR VOMM 201300Z 04008KT 4000 BR SCT015 FEW025CB BKN080 29/26 Q1010 TEMPO 3000 -TSRA",
+"lat": 12.994,
+"lon": 80.18,
+"name": "Chennai Intl, TN, IN"
+},
+{
+"icaoId": "VOMM",
+"obsTime": 1792503000,
+"reportTime": "2026-10-20T13:30:00+00:00",
+"rawOb": "METAR VOMM 201330Z 02008KT 4000 -TSRA SCT015 FEW025CB BKN080 28/26 Q1010 TEMPO 3000 TSRA",
+"lat": 12.994,
+"lon": 80.18,
+"name": "Chennai Intl, TN, IN"
+},
+{
+"icaoId": "VOCI",
+"obsTime": 1792503000,
+"reportTime": "2026-10-20T13:30:00+00:00",
+"rawOb": "METAR VOCI 201330Z 30004KT 5000 TS SCT012 SCT020 FEW025CB BKN080 29/26 Q1010 BECMG 3000 TS TSRA",
+"lat": 10.152,
+"lon": 76.402,
+"name": "Cochin Intl, KL, IN"
+},
+{
+"icaoId": "VOMM",
+"obsTime": 1792504800,
+"reportTime": "2026-10-20T14:00:00+00:00",
+"rawOb": "METAR VOMM 201400Z 01010KT 3000 -TSRA SCT015 FEW025CB BKN080 27/26 Q1011 TEMPO 1500 TSRA",
+"lat": 12.994,
+"lon": 80.18,
+"name": "Chennai Intl, TN, IN"
+},
+{
+"icaoId": "VOCI",
+"obsTime": 1792504800,
+"reportTime": "2026-10-20T14:00:00+00:00",
+"rawOb": "METAR VOCI 201400Z 32003KT 4000 TS SCT012 SCT020 FEW025CB BKN080 29/26 Q1011 NOSIG",
+"lat": 10.152,
+"lon": 76.402,
+"name": "Cochin Intl, KL, IN"
+},
+{
+"icaoId": "VOMM",
+"obsTime": 1792506600,
+"reportTime": "2026-10-20T14:30:00+00:00",
+"rawOb": "METAR VOMM 201430Z 05005KT 2000 -TSRA SCT015 FEW025CB BKN080 27/26 Q1011 BECMG 3000 -TSRA",
+"lat": 12.994,
+"lon": 80.18,
+"name": "Chennai Intl, TN, IN"
+},
+{
+"icaoId": "VOCI",
+"obsTime": 1792506600,
+"reportTime": "2026-10-20T14:30:00+00:00",
+"rawOb": "METAR VOCI 201430Z 32004KT 4000 TS SCT012 SCT020 FEW025CB BKN080 29/26 Q1011 NOSIG",
+"lat": 10.152,
+"lon": 76.402,
+"name": "Cochin Intl, KL, IN"
+},
+{
+"icaoId": "VOMM",
+"obsTime": 1792508400,
+"reportTime": "2026-10-20T15:00:00+00:00",
+"rawOb": "METAR VOMM 201500Z 35004KT 3000 -TSRA SCT015 FEW025CB BKN080 27/26 Q1011 NOSIG",
+"lat": 12.994,
+"lon": 80.18,
+"name": "Chennai Intl, TN, IN"
+},
+{
+"icaoId": "VOCI",
+"obsTime": 1792508400,
+"reportTime": "2026-10-20T15:00:00+00:00",
+"rawOb": "METAR VOCI 201500Z 08006KT 4000 TS FEW012 FEW025CB BKN080 28/26 Q1012 NOSIG",
+"lat": 10.152,
+"lon": 76.402,
+"name": "Cochin Intl, KL, IN"
+},
+{
+"icaoId": "VOCI",
+"obsTime": 1792510200,
+"reportTime": "2026-10-20T15:30:00+00:00",
+"rawOb": "METAR VOCI 201530Z 08004KT 4000 TS FEW012 FEW025CB BKN080 28/26 Q1012 NOSIG",
+"lat": 10.152,
+"lon": 76.402,
+"name": "Cochin Intl, KL, IN"
+},
+{
+"icaoId": "VOMM",
+"obsTime": 1792510200,
+"reportTime": "2026-10-20T15:30:00+00:00",
+"rawOb": "METAR VOMM 201530Z 34005KT 3000 -TSRA SCT015 FEW025CB BKN080 27/26 Q1012 NOSIG",
+"lat": 12.994,
+"lon": 80.18,
+"name": "Chennai Intl, TN, IN"
+},
+{
+"icaoId": "VOMM",
+"obsTime": 1792512000,
+"reportTime": "2026-10-20T16:00:00+00:00",
+"rawOb": "METAR VOMM 201600Z 36005KT 2000 TSRA SCT015 FEW025CB BKN080 27/26 Q1012 NOSIG",
+"lat": 12.994,
+"lon": 80.18,
+"name": "Chennai Intl, TN, IN"
+},
+{
+"icaoId": "VOCI",
+"obsTime": 1792512000,
+"reportTime": "2026-10-20T16:00:00+00:00",
+"rawOb": "METAR VOCI 201600Z 05006KT 4000 TS FEW012 FEW025CB BKN080 27/25 Q1012 NOSIG",
+"lat": 10.152,
+"lon": 76.402,
+"name": "Cochin Intl, KL, IN"
+},
+{
+"icaoId": "VOCI",
+"obsTime": 1792513800,
+"reportTime": "2026-10-20T16:30:00+00:00",
+"rawOb": "METAR VOCI 201630Z 04002KT 3000 -TSRA FEW008 SCT012 FEW025CB BKN080 27/25 Q1012 NOSIG",
+"lat": 10.152,
+"lon": 76.402,
+"name": "Cochin Intl, KL, IN"
+},
+{
+"icaoId": "VOMM",
+"obsTime": 1792513800,
+"reportTime": "2026-10-20T16:30:00+00:00",
+"rawOb": "METAR VOMM 201630Z 36003KT 3000 TS BR SCT015 FEW025CB BKN080 27/26 Q1012 NOSIG",
+"lat": 12.994,
+"lon": 80.18,
+"name": "Chennai Intl, TN, IN"
+},
+{
+"icaoId": "VOMM",
+"obsTime": 1792515600,
+"reportTime": "2026-10-20T17:00:00+00:00",
+"rawOb": "METAR VOMM 201700Z 31006KT 3000 TS BR SCT015 FEW025CB BKN080 27/26 Q1012 NOSIG",
+"lat": 12.994,
+"lon": 80.18,
+"name": "Chennai Intl, TN, IN"
+},
+{
+"icaoId": "VOCI",
+"obsTime": 1792515600,
+"reportTime": "2026-10-20T17:00:00+00:00",
+"rawOb": "METAR VOCI 201700Z 06004KT 3000 TS FEW008 SCT012 FEW025CB BKN080 27/25 Q1012 NOSIG",
+"lat": 10.152,
+"lon": 76.402,
+"name": "Cochin Intl, KL, IN"
+}
+]

@@ -16,6 +16,7 @@ from marine.sources.noaa_chl import griddap
 class IncoisArgoTemperature(JsonSource):
     name = "incois_erddap/argo_10d"
     snapshot_key = "incois_argo_temp"
+    snapshot_max_km = 100.0  # its own grid cells are about 110 km wide
     ttl = timedelta(days=1)
     base_confidence = 0.6  # coarse grid, long latency
 

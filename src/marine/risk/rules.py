@@ -47,6 +47,10 @@ class RiskInputs(BaseModel):
     lightning_warning_km: float | None = None
     lightning_warning_text: str | None = None  # "Thunderstorm with Lightning, IMD Chennai"
     lightning_warnings_checked: bool = False  # the warning feed answered for this window
+    # Thunder reported by an airport in the last hour, for a window that starts soon: distance
+    # to that airport. None says nothing: most of the coast has no airport nearby.
+    thunder_km: float | None = None
+    thunder_airport: str | None = None
     # Cyclone: hours until the cone of uncertainty intersects the area; None = no intersect.
     cyclone_hours: float | None = None
     cyclone_name: str | None = None
@@ -314,6 +318,30 @@ def evaluate(inputs: RiskInputs, vessel: VesselClass = VesselClass.TRADITIONAL) 
                     + ev.get("cape", []),
                 )
             )
+
+    # Thunder heard at an airport can only make this stricter. On a tie it speaks, being an
+    # observation; the official warning still has its own line in the answer.
+    heard = None if inputs.thunder_km is None else th.lightning_km.level(inputs.thunder_km)
+    if heard and heard >= (params[-1].level or Level.GO):
+        limit, kind = (
+            (th.lightning_km.no_go, "no-go")
+            if heard == Level.NO_GO
+            else (th.lightning_km.caution, "caution")
+        )
+        params[-1] = ParameterVerdict(
+            parameter="lightning",
+            status="evaluated",
+            level=heard,
+            value=inputs.thunder_km,
+            unit="km",
+            caution_at=th.lightning_km.caution,
+            no_go_at=th.lightning_km.no_go,
+            reason=(
+                f"thunder reported at {inputs.thunder_airport or 'an'} airport, "
+                f"{inputs.thunder_km:g} km away, inside the {limit:g} km {kind} distance"
+            ),
+            evidence=ev.get("thunder", []) + params[-1].evidence,
+        )
 
     # 6. Cyclone cone
     if inputs.cyclone_data_available:

@@ -27,6 +27,7 @@ from marine.agents.specialists import AnalyticsFinding, GeoFinding, OceanFinding
 from marine.ledger import EvidenceLedger
 from marine.risk.rules import RiskVerdict
 from marine.risk.thresholds import LIGHTNING_WARNING_CAUTION_KM, TABLES
+from marine.tools.ocean import SEA_VARS, VIS_VARS, WAVE_VARS, WIND_VARS
 from marine.tools.windows import describe_window
 
 LANG_NAMES = {
@@ -260,7 +261,12 @@ def build_brief(
             verdict.vessel_class.value,
         )
         b.reasons = verdict.reasons
-        b.places = _places_line(verdict.places)
+        # With no forecast at either place there is nothing to compare; the reason says why.
+        if any(p.status == "verdict" for p in verdict.places):
+            b.places = _places_line(verdict.places)
+        nums |= {
+            float(m) for r in b.reasons for m in re.findall(r"saved copy is for .+?, (\d+) km", r)
+        }
         b.gaps += verdict.data_gaps
         th = TABLES[verdict.vessel_class]
         for band in (
@@ -269,6 +275,7 @@ def build_brief(
             th.visibility_km,
             th.steepness,
             th.cyclone_hours,
+            th.lightning_km,
         ):
             nums |= {band.caution, band.no_go}
         for p in verdict.parameters:
@@ -344,6 +351,7 @@ def build_brief(
         line = f"{m.variable}: {m.reason}"
         if line not in b.gaps and not any(m.variable in g for g in b.gaps):
             b.gaps.append(line)
+    b.gaps = _merge_forecast_gaps(b.gaps)
     b.degradation += sorted(
         {f"{s}: {p}" for s, p in ledger.sources().items() if p in ("stale_cache", "snapshot")}
         - set(b.degradation)
@@ -395,13 +403,39 @@ def pfz_age_days(advisory_date: str | None, today: date | None = None) -> int | 
 
 # Ledger gap variables → the words a person would use.
 GAP_LABELS = {
+    "forecast": "wave, wind and weather forecast",
     "lightning_strikes": "lightning strike locations",
     "lightning_warnings": "official lightning warnings",
+    "airport_thunder": "thunder reports from airports",
     "cyclone": "cyclone check",
     "pfz_distance_km": "fishing zones near this harbour",
     "offshore_conditions": "conditions further out at sea",
     "near_shore_conditions": "conditions near the shore",
 }
+
+
+# One failed forecast used to be listed as twenty missing variables.
+_FORECAST_GAPS = {
+    *WAVE_VARS,
+    *WIND_VARS,
+    *VIS_VARS,
+    *SEA_VARS,
+    "wave_height",
+    "wind",
+    "steepness",
+    "offshore_conditions",
+    "near_shore_conditions",
+}
+
+
+def _merge_forecast_gaps(gaps: list[str]) -> list[str]:
+    """When both waves and wind are missing, name the forecast once instead of every part."""
+    names = {g.split(":")[0]: g for g in gaps}
+    if not {"significant_wave_height", "wind_speed"} <= names.keys():
+        return gaps
+    drop = _FORECAST_GAPS | ({"lightning"} if "lightning_warnings" in names else set())
+    why = names["significant_wave_height"].partition(":")[2].strip()
+    return [f"forecast: {why}"] + [g for g in gaps if g.split(":")[0] not in drop]
 
 
 def gap_label(gap: str) -> str:
@@ -476,13 +510,13 @@ SYNTHESIS_SYSTEM = """You write the reply of a marine safety assistant for small
 Absolute rules:
 1. If the BRIEF has a VERDICT line, that verdict (GO / CAUTION / DO NOT SAIL) is final: state it first, plainly, and never soften it, hedge it, or add your own judgement about safety. If the BRIEF has NO VERDICT line, no safety assessment was made: do not write GO, CAUTION, DO NOT SAIL, safe, or unsafe anywhere in the reply — report the facts only.
 2. Use ONLY numbers that appear in the BRIEF. Do not compute, convert, round differently, or estimate any number. If a value is not in the BRIEF, do not mention one.
-3. If the BRIEF has a "degradation" section, one sentence of your reply MUST say that some data is old or from a stored copy, naming only the data the degradation section actually lists. Each line there begins with the source, which names the data: open_meteo/marine = waves and currents, open_meteo/weather = wind and weather, noaa_coastwatch/viirs_chl = chlorophyll, incois/pfz = the fishing-zone advisory, gdacs = cyclone information, ndma/sachet = lightning warnings. Never name a source the section does not list. If it lists "data gaps", say in one short sentence what could not be checked, naming only the items listed there. If the BRIEF has NO "data gaps" section, never write that anything could not be checked, and never list what the BRIEF does not mention — a question about fishing zones is not asked about waves or wind, and their absence is not a gap.
+3. If the BRIEF has a "degradation" section, one sentence of your reply MUST say that some data is old or from a stored copy, naming only the data the degradation section actually lists. Each line there begins with the source, which names the data: open_meteo/marine = waves and currents, open_meteo/weather = wind and weather, noaa_coastwatch/viirs_chl = chlorophyll, incois/pfz = the fishing-zone advisory, gdacs = cyclone information, ndma/sachet = lightning warnings, aviationweather/metar = airport thunder reports. Never name a source the section does not list. If it lists "data gaps", say in one short sentence what could not be checked, naming only the items listed there. If the BRIEF has NO "data gaps" section, never write that anything could not be checked, and never list what the BRIEF does not mention — a question about fishing zones is not asked about waves or wind, and their absence is not a gap.
 4. Write in {language}. Simple spoken register, as to a working fisherman, not a scientist. Short sentences. No markdown headers, no bullet symbols, at most 6 sentences unless the BRIEF has many findings.
 5. Give the practical bearing and distance for fishing zones as a fisherman would use them (compass point and km).
 6. Do not add safety tips, disclaimers or advice beyond what the BRIEF supports.
 7. Do not mention the evidence ids like obs_0012, the source names, or the word BRIEF.
 8. Keep each number with the unit the BRIEF gives it, translated correctly: kt = knots (a SPEED — wind, gusts, boat speed; never seconds), s = seconds (wave period), m = metres, km = kilometres, mg/m3 = milligrams per cubic metre. Knots in Tamil is நாட், in Hindi नॉट, in Malayalam നോട്ട്.
-9. If the BRIEF has "hazard checks", say in one or two short sentences what the cyclone check and the lightning check found, exactly as stated there (a storm's name and the office that issued a lightning warning may be mentioned). These lines report checks; they are not a safety judgement of their own.
+9. If the BRIEF has "hazard checks", say in one or two short sentences what the cyclone check and the lightning check found, exactly as stated there (a storm's name, the office that issued a lightning warning and the airport that reported thunder may be mentioned). These lines report checks; they are not a safety judgement of their own.
 10. If the BRIEF has a "places" line, two places were checked: say in one short sentence which one decides the verdict and how the other differs. The verdict is for the whole trip: never present the milder place as permission to go. "out at sea" gives the conditions at the far place, "conditions near the shore" those at the near one; do not mix them up.
 11. If the BRIEF has a route: give the legs as compass direction and km, the time, how far inside the maritime boundary it stays, and what the straight line would have meant. End with one short sentence that this is advice, not a navigation chart."""
 

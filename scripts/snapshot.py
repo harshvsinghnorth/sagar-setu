@@ -24,11 +24,18 @@ truststore.inject_into_ssl()
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from marine.config import SNAPSHOT_DIR  # noqa: E402
-from marine.fixtures import GULF_OF_MANNAR, HARBOURS  # noqa: E402
+from marine.fixtures import GULF_OF_MANNAR, HARBOURS, KNOWN_PORTS  # noqa: E402
 from marine.geo.offshore import offshore_point  # noqa: E402
-from marine.sources.base import cache_read  # noqa: E402
+from marine.sources.base import cache_read, haversine_km  # noqa: E402
 
-POINTS = {**HARBOURS, "gulf_of_mannar": GULF_OF_MANNAR}
+# A saved copy only answers for places within 25 km (sources/base.py), so every major fishing
+# harbour gets its own. Those get the two forecasts the verdict needs, and nothing else.
+PORTS = {
+    name.replace(" ", "_"): at
+    for name, at in KNOWN_PORTS.items()
+    if all(haversine_km(*at, *h) > 10 for h in HARBOURS.values())
+}
+POINTS = {**HARBOURS, "gulf_of_mannar": GULF_OF_MANNAR, **PORTS}
 # The verdict also grades the sea about 30 km out. Without its own copy that place would be
 # answered from the harbour's, which is the mistake it exists to avoid.
 OFFSHORE_POINTS = {
@@ -36,7 +43,7 @@ OFFSHORE_POINTS = {
     for name, at in POINTS.items()
     if (p := offshore_point(*at)) is not None
 }
-OFFSHORE_SOURCES = ("open_meteo_marine", "open_meteo_weather")
+FORECASTS = ("open_meteo_marine", "open_meteo_weather")
 
 MARINE_VARS = ",".join(
     [
@@ -216,7 +223,7 @@ async def main() -> None:
     manifest: dict = {"created_at": datetime.now(UTC).isoformat(), "points": {}, "global": {}}
     # NOAA CoastWatch returns 403 to the default python-httpx User-Agent.
     headers = {"User-Agent": "Mozilla/5.0 SagarSetu/0.1 (marine decision support; research)"}
-    async with httpx.AsyncClient(timeout=90, follow_redirects=True, headers=headers) as client:
+    async with httpx.AsyncClient(timeout=30, follow_redirects=True, headers=headers) as client:
         for name, url in GLOBAL_SOURCES.items():
             out = SNAPSHOT_DIR / f"{name}.json"
             backup = out.read_bytes() if out.exists() else None
@@ -229,8 +236,8 @@ async def main() -> None:
         async def one_place(harbour: str, lat: float, lon: float) -> None:
             manifest["points"][harbour] = {"lat": lat, "lon": lon, "sources": {}}
             urls = point_sources(lat, lon)
-            if harbour in OFFSHORE_POINTS:
-                urls = {k: urls[k] for k in OFFSHORE_SOURCES}
+            if harbour in OFFSHORE_POINTS or harbour in PORTS:
+                urls = {k: urls[k] for k in FORECASTS}
             tasks = [
                 fetch(client, name, url, SNAPSHOT_DIR / harbour / f"{name}.json")
                 for name, url in urls.items()

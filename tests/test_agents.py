@@ -345,6 +345,44 @@ async def test_a_reply_in_the_wrong_language_falls_back_to_the_askers_own(live_f
     assert ans.language == "ta" and ans.verification.ok
 
 
+@pytest.mark.parametrize(
+    "q, day, part",
+    [
+        ("Is it safe to go out from Kochi now?", "today", "now"),
+        ("Can I go fishing from Kochi today?", "today", "now"),
+        ("Is it safe to go out from Kochi this evening?", "today", "evening"),
+        ("Is it safe to go out from Kochi?", "tomorrow", "morning"),
+        ("Kochi se abhi samudra mein jana safe hai kya?", "today", "now"),
+        ("இப்போது கொச்சியில் இருந்து கடலுக்கு போகலாமா?", "today", "now"),
+        ("अभी कोच्चि से समुद्र में जाना सुरक्षित है?", "today", "now"),
+        ("ഇപ്പോൾ കൊച്ചിയിൽ നിന്ന് കടലിൽ പോകാമോ?", "today", "now"),
+    ],
+)
+async def test_now_and_today_are_not_answered_with_tomorrow(q, day, part):
+    p = await make_plan(q, None)
+    assert (p.day, p.part) == (day, part)
+
+
+@pytest.mark.parametrize("lang", ["en", "ta", "hi", "ml"])
+async def test_offline_at_an_uncovered_harbour_says_why_there_is_no_forecast(network_down, lang):
+    from marine.agents.localize import localized_template
+    from marine.agents.synthesis import template_answer
+
+    q = "Is it safe to go out from Ratnagiri tomorrow morning?"
+    out = await ask(q, llm=None, ctx=ToolContext())
+    b = out["answer"].brief
+    assert out["verdict"].label == "CAUTION" and out["verdict"].status == "insufficient_data"
+    assert "checked in two places" not in out["answer"].text
+    assert "no forecast for this place" in b.reasons[0]
+    assert b.gaps[0].startswith("forecast: ") and len(b.gaps) <= 4
+    b.language = lang
+    text = localized_template(b) or template_answer(b)
+    assert "Karwar" in text or "Sassoon Dock" in text
+    if lang != "en":
+        assert "forecast" not in text and "saved copy" not in text
+    assert verify(text, b).ok
+
+
 def test_verify_ignores_dates_times_and_small_counts():
     v = verify("Thu 17 Sep 05:00–12:00 IST, advisory 2026-09-15. There are 3 zones.", _brief())
     assert v.ok

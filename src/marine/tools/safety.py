@@ -5,6 +5,7 @@ the fetches first. No model here (CLAUDE.md rule 1)."""
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 from datetime import datetime
 
@@ -105,6 +106,9 @@ def inputs_from_ledger(
     cyc = ledger.worst("cyclone_cone_hours", start, end, higher_is_worse=False)
     lit_proof = ledger.series("lightning_warnings_in_force", start, end)
     lit = ledger.worst("lightning_warning_distance_km", start, end, higher_is_worse=False)
+    thunder = ledger.worst("airport_thunder_distance_km", start, end, higher_is_worse=False)
+    if thunder:
+        ev["thunder"] = [thunder.id]
     # Observed strikes, if a strike feed is ever wired in. The engine switches to them only
     # when real observations exist — never because a key is configured, which would otherwise
     # silently disable the official-warning rule below.
@@ -121,6 +125,8 @@ def inputs_from_ledger(
         lightning_warning_km=lit.value if lit else None,
         lightning_warning_text=(lit.note or "").split(";")[0] if lit else None,
         lightning_warnings_checked=bool(lit_proof),
+        thunder_km=thunder.value if thunder else None,
+        thunder_airport=(thunder.note or "").split(" airport")[0] if thunder else None,
         wave_height_m=hs.value if hs else None,
         wave_period_s=period.value if period else None,
         wind_kt=wind.value if wind else None,
@@ -159,6 +165,25 @@ def merge_route_conditions(inputs: RiskInputs, ledger: EvidenceLedger, ids: list
             inputs.evidence["wind"] = [v.id]
 
 
+def _why_no_forecast(ledger: EvidenceLedger) -> str:
+    """Said first when there is no wave or wind forecast for the position itself. Fixed wording;
+    agents/localize.py matches it."""
+    why = [
+        m.reason
+        for m in ledger.missing
+        if m.variable in ("significant_wave_height", "wind_speed")
+        and not m.reason.startswith("source returned no values")
+    ]
+    if not why:  # it answered, or a saved copy did, but not for these hours
+        return "no forecast for this place at that time"
+    out = "no forecast for this place: the weather service could not be reached"
+    for reason in why:
+        if c := re.search(r"nearest saved copy is for (.+?), (\d+) km away", reason):
+            out += f", and the nearest saved copy is for {c[1]}, {c[2]} km away, too far to use"
+            break
+    return out
+
+
 def assess_sailing_risk(ctx: ToolContext, q: RiskQuery) -> RiskVerdict:
     """Deterministic verdict from whatever is already in the ledger for the window.
     Call the fetch tools (or `safety_briefing`) first.
@@ -187,8 +212,12 @@ def assess_sailing_risk(ctx: ToolContext, q: RiskQuery) -> RiskVerdict:
             inputs.evidence["boundary"] += _ids(cr.observations)
     cyclone_status(ctx)
     lightning_status(ctx)
+    no_forecast = inputs.wave_height_m is None and inputs.wind_kt is None
     if out is None:
-        return evaluate(inputs, q.vessel)
+        v = evaluate(inputs, q.vessel)
+        if no_forecast:
+            v.reasons.insert(0, _why_no_forecast(ctx.ledger))
+        return v
     far = inputs_from_ledger(ctx.ledger, q.start, q.end, OFFSHORE_VARS)
     # The boundary is a matter of where the boat is and how it is heading, not of the sea.
     for f in (
@@ -199,7 +228,10 @@ def assess_sailing_risk(ctx: ToolContext, q: RiskQuery) -> RiskVerdict:
     ):
         setattr(far, f, getattr(inputs, f))
     far.evidence["boundary"] = inputs.evidence["boundary"]
-    return worst_of_places(inputs, far, out.label, q.vessel)
+    v = worst_of_places(inputs, far, out.label, q.vessel)
+    if no_forecast:
+        v.reasons.insert(0, _why_no_forecast(ctx.ledger))
+    return v
 
 
 class SafetyBriefing(BaseModel):

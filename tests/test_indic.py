@@ -109,7 +109,7 @@ T, M, ME = VesselClass.TRADITIONAL, VesselClass.MOTORISED, VesselClass.MECHANISE
             "conditions",
             "Mangalore",
             "today",
-            "morning",
+            "now",
             None,
             None,
             None,
@@ -170,7 +170,7 @@ T, M, ME = VesselClass.TRADITIONAL, VesselClass.MOTORISED, VesselClass.MECHANISE
             "conditions",
             "Quilon",
             "today",
-            "morning",
+            "now",
             None,
             None,
             None,
@@ -197,7 +197,7 @@ def test_heading_in_degrees_and_speed_in_knots():
 def test_words_inside_other_words_do_not_match():
     # रात (night) inside गुजरात, कल (tomorrow) inside निकलना — whole-word / word-start only.
     p = indic_plan("गुजरात के पोरबंदर से आज निकलना ठीक है?")
-    assert p and p.intent == "safety" and (p.day, p.part) == ("today", "morning")
+    assert p and p.intent == "safety" and (p.day, p.part) == ("today", "now")
     # തിര (wave) begins തിരുവനന്തപുരം: a safety question from there is not about waves.
     p = indic_plan("തിരുവനന്തപുരത്ത് നിന്ന് നാളെ കടലിൽ പോകാമോ?")
     assert p and p.intent == "safety"

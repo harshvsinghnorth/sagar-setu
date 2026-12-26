@@ -33,6 +33,8 @@ const LABEL: Record<string, string> = {
   cyclone_track_distance_km: "cyclone track distance", cyclone_position_distance_km: "cyclone distance",
   lightning_warnings_in_force: "lightning warnings in force",
   lightning_warning_distance_km: "nearest lightning warning",
+  airport_reports_nearby: "airports reporting nearby", airport_thunder_distance_km: "thunder at an airport",
+  airport_thunder: "thunder reports from airports",
   lightning_strikes: "lightning strike locations", lightning_warnings: "official lightning warnings",
   cyclone: "cyclone check",
   offshore_wave_height: "wave height, out at sea", offshore_wave_period: "wave period, out at sea",

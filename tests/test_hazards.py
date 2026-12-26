@@ -15,10 +15,10 @@ import pytest
 from marine.agents.localize import localized_template
 from marine.agents.planner import Intent, detect_script
 from marine.agents.synthesis import Brief, verify
-from marine.geo.hazards import cyclone_threat, nearest_lightning_warning
+from marine.geo.hazards import cyclone_threat, nearest_lightning_warning, nearest_thunder
 from marine.risk.rules import RiskInputs, evaluate
 from marine.risk.thresholds import Level
-from marine.sources import gdacs, sachet
+from marine.sources import gdacs, metar, sachet
 from marine.sources.base import FetchOutcome, SourceUnavailable
 from marine.tools import RiskQuery, ToolContext, assess_sailing_risk
 from marine.tools.hazards import HazardQuery, check_hazards
@@ -253,6 +253,7 @@ async def test_a_feed_that_fails_is_never_read_as_no_threat(monkeypatch):
 
     monkeypatch.setattr(gdacs, "fetch_active_storms", down)
     monkeypatch.setattr(sachet, "fetch_lightning_warnings", down)
+    monkeypatch.setattr(metar, "fetch_airport_reports", down)
     ctx = ToolContext()
     s = datetime.now(UTC)
     res = await check_hazards(
@@ -264,7 +265,11 @@ async def test_a_feed_that_fails_is_never_read_as_no_threat(monkeypatch):
     )
     cyc = next(p for p in v.parameters if p.parameter == "cyclone")
     assert cyc.status == "missing" and cyc.level is None
-    assert {m.variable for m in ctx.ledger.missing} >= {"cyclone", "lightning_warnings"}
+    assert {m.variable for m in ctx.ledger.missing} >= {
+        "cyclone",
+        "lightning_warnings",
+        "airport_thunder",
+    }
 
 
 async def test_an_active_storm_without_a_forecast_makes_the_check_incomplete(monkeypatch):
@@ -297,11 +302,158 @@ async def test_nothing_is_ever_served_from_the_frozen_snapshot(monkeypatch, tmp_
 
     monkeypatch.setattr(gdacs, "try_live", offline)
     monkeypatch.setattr(sachet, "try_live", offline)
+    monkeypatch.setattr(metar, "try_live", offline)
     monkeypatch.setattr(base, "CACHE_DIR", tmp_path)
     with pytest.raises(SourceUnavailable):
         await gdacs.fetch_active_storms()
     with pytest.raises(SourceUnavailable):
         await sachet.fetch_lightning_warnings()
+    with pytest.raises(SourceUnavailable):
+        await metar.fetch_airport_reports()
+
+
+# -- thunder reported by airports ------------------------------------------------------------------
+# Real reports from Kochi and Chennai airports, evening of 20 October 2026 (metar_2026-10-20.json):
+# nothing at 13:00 UTC, thunder at both from 13:30 to 17:00.
+
+CHENNAI = (13.09, 80.29)
+
+
+def airport_reports() -> list[metar.AirportReport]:
+    return metar.parse_reports(_json("metar_2026-10-20.json"))
+
+
+def oct20(hour: int, minute: int = 0) -> datetime:
+    return datetime(2026, 10, 20, hour, minute, tzinfo=UTC)
+
+
+@pytest.fixture
+def thunder_evening(monkeypatch):
+    """The three feeds on the evening of 20 October at a chosen time; no cyclone, no warning."""
+
+    def at(now: datetime):
+        async def storms(now=None):
+            return gdacs.CycloneFeed(storms=[], outcome=_outcome())
+
+        async def alerts(now=None):
+            return sachet.WarningFeed(warnings=[], outcome=_outcome())
+
+        async def airports(n=None):
+            seen = [r for r in airport_reports() if r.observed <= now]
+            return metar.AirportFeed(reports=seen, outcome=_outcome())
+
+        monkeypatch.setattr(gdacs, "fetch_active_storms", storms)
+        monkeypatch.setattr(sachet, "fetch_lightning_warnings", alerts)
+        monkeypatch.setattr(metar, "fetch_airport_reports", airports)
+        monkeypatch.setattr(metar, "_utcnow", lambda: now)
+
+    return at
+
+
+@pytest.mark.parametrize(
+    "raw, thunder",
+    [
+        ("METAR VOCI 201400Z 32003KT 4000 TS SCT012 FEW025CB 29/26 Q1011 NOSIG", True),
+        ("METAR VOMM 201400Z 01010KT 3000 -TSRA SCT015 27/26 Q1011 TEMPO 1500 TSRA", True),
+        ("METAR VOCL 201400Z 32003KT 4000 VCTS SCT012 29/26 Q1011", True),
+        ("METAR VOCI 201400Z 32003KT 4000 RETSRA SCT012 29/26 Q1011", True),
+        # Only expected, not heard: the forecast at the end of a report.
+        ("METAR VOMM 201300Z 04008KT 4000 BR FEW025CB 29/26 Q1010 TEMPO 3000 -TSRA", False),
+        ("METAR VOCI 021330Z 02004KT 4000 BR FEW025CB 29/26 Q1012 BECMG 2000 TS", False),
+        ("METAR VOMM 201230Z 03008KT 4000 VCSH SCT015 FEW025CB 29/27 Q1010 NOSIG", False),
+        ("", False),
+    ],
+)
+def test_thunder_is_read_from_the_observation_not_the_forecast_after_it(raw, thunder):
+    assert metar.reports_thunder(raw) is thunder
+
+
+def test_airport_reports_are_parsed_and_bad_rows_skipped():
+    good = _json("metar_2026-10-20.json")
+    assert metar.parse_reports([{"icaoId": "VOCI"}, {}, *good[:1]])[0].name == "Kochi"
+    assert metar.parse_reports({"status": "error"}) == []
+    assert {r.name for r in airport_reports()} == {"Kochi", "Chennai"}
+    assert sum(r.thunder for r in airport_reports()) == 16  # all but the two of 13:00
+
+
+def test_thunder_counts_for_an_hour_and_only_near_the_point():
+    reports = airport_reports()
+    hit, near = nearest_thunder(reports, *KOCHI, oct20(14, 10), 100.0)
+    assert hit.report.name == "Kochi" and hit.report.observed == oct20(14)
+    assert 15 < hit.distance_km < 30 and near == ["Kochi"]
+    assert nearest_thunder(reports, *KOCHI, oct20(13, 10), 100.0) == (None, ["Kochi"])
+    assert nearest_thunder(reports, *KOCHI, oct20(18, 0), 100.0)[0] is not None  # 60 min old
+    assert nearest_thunder(reports, *KOCHI, oct20(18, 1), 100.0) == (None, [])
+    assert nearest_thunder(reports, *VISAKHAPATNAM, oct20(14, 10), 100.0) == (None, [])
+
+
+@pytest.mark.parametrize(
+    "km, level, limit",
+    [(23.9, Level.NO_GO, "50 km no-go"), (50.0, Level.NO_GO, "50 km no-go")]
+    + [(50.1, Level.CAUTION, "100 km caution"), (100.0, Level.CAUTION, "100 km caution")],
+)
+def test_reported_thunder_uses_the_bands_for_strikes(km, level, limit):
+    x = RiskInputs(wave_height_m=0.5, wave_period_s=8, wind_kt=5, visibility_km=10)
+    x.lightning_warnings_checked, x.weather_code = True, 1
+    x.thunder_km, x.thunder_airport = km, "Kochi"
+    v = evaluate(x)
+    p = next(p for p in v.parameters if p.parameter == "lightning")
+    assert v.level == p.level == level and p.status == "evaluated"
+    assert p.reason.startswith("thunder reported at Kochi airport") and limit in p.reason
+
+
+def test_reported_thunder_never_makes_the_verdict_milder():
+    for warned in (None, 0.0, 30.0):
+        for code in (None, 1, 95):
+            for km in (None, 5.0, 80.0, 250.0):
+                x = RiskInputs(wave_height_m=0.5, wave_period_s=8, wind_kt=5, visibility_km=10)
+                x.lightning_warning_km, x.weather_code = warned, code
+                x.lightning_warnings_checked = True
+                before = evaluate(x)
+                x.thunder_km = km
+                after = evaluate(x)
+                assert after.level >= before.level
+                assert len(after.parameters) == len(before.parameters)
+
+
+async def test_thunder_at_the_airport_stops_a_trip_that_starts_soon(thunder_evening):
+    thunder_evening(oct20(14, 40))
+    ctx = ToolContext()
+    q = dict(lat=KOCHI[0], lon=KOCHI[1], start=oct20(15), end=oct20(20))
+    res = await check_hazards(ctx, HazardQuery(**q))
+    # 14:30 UTC is 20:00 in India.
+    assert any("thunder reported at Kochi airport" in x and "at 20:00 IST" in x for x in res.lines)
+    v = assess_sailing_risk(ctx, RiskQuery(**q))
+    lit = next(p for p in v.parameters if p.parameter == "lightning")
+    seen = ctx.ledger.series("airport_thunder_distance_km")[0]
+    assert v.level == Level.NO_GO and lit.level == Level.NO_GO
+    assert lit.value == seen.value and lit.evidence[0] == seen.id
+    assert seen.source == "aviationweather/metar" and "VOCI 201430Z" in seen.note
+
+
+async def test_thunder_now_says_nothing_about_a_trip_much_later(thunder_evening, monkeypatch):
+    thunder_evening(oct20(14, 40))
+
+    async def never(now=None):
+        raise AssertionError("no airport report is needed for a window this far ahead")
+
+    monkeypatch.setattr(metar, "fetch_airport_reports", never)
+    ctx = ToolContext()
+    q = dict(lat=KOCHI[0], lon=KOCHI[1], start=oct20(17, 41), end=oct20(22))
+    await check_hazards(ctx, HazardQuery(**q))
+    assert not ctx.ledger.missing
+    v = assess_sailing_risk(ctx, RiskQuery(**q))
+    assert next(p for p in v.parameters if p.parameter == "lightning").level == Level.GO
+
+
+async def test_a_quiet_airport_is_logged_but_never_called_an_all_clear(thunder_evening):
+    thunder_evening(oct20(13, 5))  # Chennai's report ends "TEMPO 3000 -TSRA": expected, not heard
+    ctx = ToolContext()
+    q = dict(lat=CHENNAI[0], lon=CHENNAI[1], start=oct20(14), end=oct20(18))
+    res = await check_hazards(ctx, HazardQuery(**q))
+    assert ctx.ledger.series("airport_reports_nearby")[0].value == 1
+    assert not ctx.ledger.series("airport_thunder_distance_km")
+    assert not any("airport" in x for x in res.lines)
 
 
 # -- the answer ----------------------------------------------------------------------------------
@@ -377,3 +529,26 @@ def test_without_a_verdict_all_clear_check_lines_stay_out_of_the_brief():
     assert b.hazards == [threat]
     b.gaps = ["lightning_strikes: no strike-location feed is available"]
     assert "lightning strike locations: no strike-location" in brief_text(b)
+
+
+@pytest.mark.parametrize("lang", ["ta", "hi", "ml"])
+def test_reported_thunder_is_worded_in_the_askers_language(lang):
+    b = Brief(
+        intent=Intent.SAFETY,
+        language=lang,
+        location="Kochi",
+        window="Tue 20 Oct 20:00–23:00 IST",
+        verdict="DO NOT SAIL",
+        verdict_status="verdict",
+        vessel="traditional",
+        reasons=[
+            "thunder reported at Kochi airport, 23.9 km away, inside the 50 km no-go distance"
+        ],
+        hazards=["lightning check: thunder reported at Kochi airport, 23.9 km away, at 20:00 IST"],
+        gaps=["airport_thunder: no copy newer than 45 min"],
+        allowed_numbers={23.9, 50.0},
+    )
+    text = localized_template(b)
+    assert "thunder" not in text and "airport" not in text and "away" not in text
+    assert text.count("23.9") == 2 and "20:00" in text
+    assert detect_script(text) == lang and verify(text, b).ok

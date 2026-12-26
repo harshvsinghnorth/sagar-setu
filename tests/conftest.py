@@ -6,7 +6,7 @@ import pytest
 
 from marine import net
 from marine.config import SNAPSHOT_DIR
-from marine.sources import base
+from marine.sources import base, metar
 
 
 @pytest.fixture(autouse=True)
@@ -68,6 +68,7 @@ def live_from_snapshot(monkeypatch, tmp_path):
     import marine.agents.specialists as sp
 
     monkeypatch.setattr(sp, "named_window", w.named_window)
+    monkeypatch.setattr(metar, "_utcnow", lambda: snap_day)
 
 
 @pytest.fixture
@@ -97,3 +98,4 @@ def network_down(monkeypatch, tmp_path):
         lambda day="tomorrow", part="morning", now=None: real(day, part, now=snap_day),
     )
     monkeypatch.setattr(sp, "named_window", w.named_window)
+    monkeypatch.setattr(metar, "_utcnow", lambda: snap_day)

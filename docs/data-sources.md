@@ -144,6 +144,20 @@ GET https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=…   
 - CAP `scope` is Public, but no licence or terms of reuse were found: ask NDMA before any public
   launch.
 
+### Airport weather reports, METAR (no key, tested and built 2026-12-26: `sources/metar.py`)
+
+```
+GET https://aviationweather.gov/api/data/metar?format=json&hours=2&bbox=5.5,66.5,24.5,94.5
+```
+
+- One request returns about 170 reports from 52 airports, 77 KB (7 KB compressed). 1 to 5 s, so it is
+  cached for 10 minutes.
+- Fields used: `icaoId`, `name`, `lat`, `lon`, `obsTime` (Unix seconds, UTC), `rawOb`.
+- Thunder is a `TS` code in the observation: `TS`, `-TSRA`, `VCTS` (nearby), `RETS` (just ended). Text
+  after `NOSIG`, `TEMPO` or `BECMG` is a forecast, not an observation.
+- `date=YYYYMMDD_HHMM` reaches back 30 days. Older reports: Iowa State's archive,
+  `mesonet.agron.iastate.edu/cgi-bin/request/asos.py`; ask for one station at a time.
+
 ### Also checked
 
 | Source | Result |

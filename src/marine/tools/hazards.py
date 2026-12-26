@@ -1,9 +1,9 @@
-"""Cyclone and lightning-warning checks for a point and a sailing window.
+"""Cyclone and lightning checks for a point and a sailing window.
 
-Fetches the two feeds concurrently (GDACS tropical cyclones, NDMA SACHET warnings), works out
-what they mean for the point with the pure geometry in `marine.geo.hazards`, and writes
-every number to the ledger. The risk engine reads those observations back; nothing here
-decides safety, and no model is involved.
+Fetches the feeds concurrently (GDACS tropical cyclones, NDMA SACHET warnings, thunder reported
+by airports), works out what they mean for the point with the pure geometry in
+`marine.geo.hazards`, and writes every number to the ledger. The risk engine reads those
+observations back; nothing here decides safety, and no model is involved.
 
 What each ledger variable means:
 - active_cyclones             storms active in the north Indian Ocean (its presence is the
@@ -15,6 +15,12 @@ What each ledger variable means:
 - lightning_warnings_in_force official lightning / thunderstorm warnings in force anywhere
                               in India during the window (proof the warning check was made)
 - lightning_warning_distance_km  distance to the nearest warned area; 0 = it covers the point
+- airport_reports_nearby      airports within REPORT_WITHIN_KM that reported in the last hour
+- airport_thunder_distance_km distance to the nearest of them that reported thunder
+
+The airport check runs only for a window that starts soon. Thunder makes the verdict stricter;
+its absence is written to the ledger but never to the answer, because an airport cannot speak for
+the sea beyond it.
 """
 
 from __future__ import annotations
@@ -26,10 +32,10 @@ from datetime import datetime, timedelta
 from pydantic import BaseModel, Field
 
 from marine.geo.geodesy import haversine_km
-from marine.geo.hazards import cyclone_threat, nearest_lightning_warning
+from marine.geo.hazards import cyclone_threat, nearest_lightning_warning, nearest_thunder
 from marine.ledger import Observation
-from marine.risk.thresholds import LIGHTNING_WARNING_CAUTION_KM
-from marine.sources import gdacs, sachet
+from marine.risk.thresholds import LIGHTNING_WARNING_CAUTION_KM, THUNDER_AHEAD_H
+from marine.sources import gdacs, metar, sachet
 from marine.sources.base import CONFIDENCE, FetchOutcome, SourceUnavailable
 from marine.tools.context import ToolContext
 
@@ -38,7 +44,7 @@ log = logging.getLogger(__name__)
 # Sampled alerts were valid for 1-3 h (BUILD_LOG Step 40): a window that starts later than
 # this cannot be covered by any warning issued so far.
 NOWCAST_HORIZON = timedelta(hours=3)
-REPORT_WITHIN_KM = 100.0  # a warning farther than this is not worth a line in the answer
+REPORT_WITHIN_KM = 100.0  # a warning or thunder farther than this is not worth a line
 
 
 class HazardQuery(BaseModel):
@@ -276,9 +282,53 @@ async def _lightning(ctx: ToolContext, q: HazardQuery, res: HazardResult) -> Non
     res.observations += ctx.ledger.extend(out)
 
 
+async def _airport_thunder(ctx: ToolContext, q: HazardQuery, res: HazardResult) -> None:
+    now = metar._utcnow()
+    if q.start - now > timedelta(hours=THUNDER_AHEAD_H) or q.end < now:
+        return  # thunder now says nothing about a window that far off
+    try:
+        feed = await metar.fetch_airport_reports(now)
+    except SourceUnavailable as e:
+        ctx.ledger.add_missing("airport_thunder", str(e), [metar.SOURCE_NAME])
+        return
+    hit, nearby = nearest_thunder(feed.reports, q.lat, q.lon, now, REPORT_WITHIN_KM)
+    out = [
+        _obs(
+            "airport_reports_nearby",
+            float(len(nearby)),
+            "count",
+            metar.SOURCE_NAME,
+            q,
+            feed.outcome,
+            f"airports within {REPORT_WITHIN_KM:g} km that reported in the last hour: "
+            + (", ".join(nearby) or "none"),
+        )
+    ]
+    if hit is not None:
+        r, at = hit.report, hit.report.observed.astimezone(sachet.IST)
+        out.append(
+            _obs(
+                "airport_thunder_distance_km",
+                hit.distance_km,
+                "km",
+                metar.SOURCE_NAME,
+                q,
+                feed.outcome,
+                f"{r.name} airport reported thunder at {at:%H:%M} IST {at:%d %b}: {r.raw[:90]}",
+                hit.distance_km,
+            )
+        )
+        res.lines.append(
+            f"lightning check: thunder reported at {r.name} airport, {hit.distance_km:g} km away, "
+            f"at {at:%H:%M} IST"
+        )
+    res.observations += ctx.ledger.extend(out)
+
+
 async def check_hazards(ctx: ToolContext, q: HazardQuery) -> HazardResult:
-    """Cyclone threat and official lightning warnings for the point and window. A feed that
-    cannot be reached is recorded as missing — it never becomes "no threat"."""
+    """Cyclone threat, official lightning warnings and thunder at nearby airports for the point
+    and window. A feed that cannot be reached is recorded as missing — it never becomes "no
+    threat"."""
     res = HazardResult()
 
     async def guarded(fn, variable: str) -> None:
@@ -288,5 +338,9 @@ async def check_hazards(ctx: ToolContext, q: HazardQuery) -> HazardResult:
             log.exception("hazard check failed: %s", variable)
             ctx.ledger.add_missing(variable, f"check failed: {type(e).__name__}", [])
 
-    await asyncio.gather(guarded(_cyclones, "cyclone"), guarded(_lightning, "lightning_warnings"))
+    await asyncio.gather(
+        guarded(_cyclones, "cyclone"),
+        guarded(_lightning, "lightning_warnings"),
+        guarded(_airport_thunder, "airport_thunder"),
+    )
     return res

@@ -6,7 +6,8 @@ inside the forecast area of >= 60 km/h winds. Testing the cone alone is not enou
 past storms showed harbours beside the track, inside the wind field, that the cone missed.
 
 Lightning: a warned area is a circle with the alert's stated area around its centre (the feed
-has no polygon), or the asker's own district when the alert names it.
+has no polygon), or the asker's own district when the alert names it. Thunder reported by an
+airport is placed at the airport.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from shapely.geometry import Point
 
 from marine.geo.geodesy import LocalPlane, haversine_km
 from marine.sources.gdacs import Storm
+from marine.sources.metar import AirportReport
 from marine.sources.sachet import Warning
 
 # A storm whose last effect on the point ended this long before the sailing window is treated
@@ -148,3 +150,37 @@ def nearest_lightning_warning(
         ):
             best = hit
     return best, len(in_force)
+
+
+# Thunder counts for this long after it was reported, so a pause between two rumbles does not
+# clear the area. Reports come every 30 minutes, so this is the last two of them.
+THUNDER_FRESH = timedelta(minutes=60)
+
+
+@dataclass(frozen=True)
+class ThunderHit:
+    report: AirportReport
+    distance_km: float
+
+
+def nearest_thunder(
+    reports: list[AirportReport], lat: float, lon: float, now: datetime, within_km: float
+) -> tuple[ThunderHit | None, list[str]]:
+    """The nearest airport within `within_km` that reported thunder in the last hour (its latest
+    such report), and the names of all airports in that range that reported at all."""
+    best: ThunderHit | None = None
+    heard: dict[str, float] = {}
+    for r in reports:
+        if not now - THUNDER_FRESH <= r.observed <= now + timedelta(minutes=10):
+            continue
+        d = round(haversine_km(lat, lon, r.lat, r.lon), 1)
+        if d > within_km:
+            continue
+        heard[r.name] = d
+        if r.thunder and (
+            best is None
+            or d < best.distance_km
+            or (d == best.distance_km and r.observed > best.report.observed)
+        ):
+            best = ThunderHit(r, d)
+    return best, sorted(heard, key=heard.get)
