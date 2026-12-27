@@ -12,7 +12,7 @@ Status is what actually happened, not what the documentation says.
 | INCOIS landing centres + sectors (WFS) | ✅ static | Location resolver (1223 named landing centres) + sector polygons. Committed. |
 | Marine Regions EEZ polygon + boundaries | ✅ static, 38 s for 1.85 MB | Committed to `data/static/`. Never fetched at runtime. Mainland (mrgid 8480) **and** Andaman & Nicobar (mrgid 8333, added 2026-10-19) — separate polygons upstream. |
 | Natural Earth 1:10m land + minor islands | ✅ static, public domain, clipped to 0.29 MB | Land mask for route search (`data/static/ne_10m_land_india_region.geojson`). Added 2026-10-19. |
-| NOAA VIIRS chlorophyll (CoastWatch ERDDAP) | ✅ live, 1–2 s, needs browser UA | Chlorophyll. Copernicus substitute. |
+| NOAA VIIRS chlorophyll (CoastWatch ERDDAP) | ✅ live, 1–2 s, needs browser UA; failing on 26 and 27 Dec 2026 (HTTP 503 after 2 to 16 s) | Chlorophyll. Copernicus substitute. |
 | INCOIS ERDDAP Argo 10-day T/S | ⚠️ live but 1° grid, ~6 weeks stale, null nearshore | Weak SST cross-check. Ledger shows the staleness. |
 | INCOIS ERDDAP everything else | ❌ stale (SST→2011, chl→2006, ASCAT→2023) | Climatology baseline only, if at all. |
 | IMD `api.imd.gov.in/api/v1/*` | ❌ 401 `API key missing` | **No cyclone track / lightning / district warnings until we get a key.** |

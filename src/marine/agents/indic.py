@@ -27,14 +27,17 @@ from marine.agents.planner import (
     DayPart,
     Intent,
     Plan,
+    Said,
+    ask_back,
     detect_script,
-    settle_when,
+    plan_from,
+    read_english,
 )
 from marine.risk.thresholds import VesselClass
 from marine.tools import LocationQuery, ResolvedLocation, resolve_location, windows
 from marine.tools.locations import find_indic_place, starts_a_word
 from marine.tools.when import Problem
-from marine.tools.windows import IST, MAX_DAYS_AHEAD, part_or_default
+from marine.tools.windows import IST, MAX_DAYS_AHEAD
 
 SUPPORTED = ("ta", "hi", "ml")
 
@@ -315,19 +318,14 @@ def _first(table: dict, text: str):
     return next((v for k, v in table.items() if starts_a_word(text, k)), None)
 
 
-def indic_plan(query: str) -> Plan | None:
-    """A Plan for a Tamil / Hindi / Malayalam question in the common shapes, else None (the
-    model, if reachable, plans the rest)."""
+def read_indic(query: str) -> Said | None:
+    """What a Tamil / Hindi / Malayalam message says, or None for another script."""
     lang = detect_script(query)
     if lang not in SUPPORTED:
         return None
     q = query.translate(_DIGITS)
     intent = detect_intent(q)
-    if intent is None:
-        return None
     loc = find_place(q)
-    if intent in NEEDS_LOCATION and loc is None:
-        return None
     vessel = _first(VESSEL_WORDS, q)
     m = _LENGTH.search(q)
     if vessel is None and m and _BOAT.search(q):
@@ -341,22 +339,26 @@ def indic_plan(query: str) -> Plan | None:
         if (sm or intent == Intent.BOUNDARY or _TOWARDS.search(q))
         else None
     )
-    day, part = _first(DAY_WORDS, q), _first(PART_WORDS, q)
-    plan = Plan(
+    return Said(
         language=lang,
-        english_query=query,
+        text=q,
         intent=intent,
-        location_name=loc[0] if loc else None,
-        location=loc[1] if loc else None,
-        day=day or "tomorrow",
-        part=part_or_default(day or "tomorrow", part),
+        place_name=loc[0] if loc else None,
+        place=loc[1] if loc else None,
+        day=_first(DAY_WORDS, q),
+        part=_first(PART_WORDS, q),
         vessel=vessel,
         heading_deg=heading,
         speed_kt=float(sm.group(1)) if sm else None,
-        source="fast_path",
         about_storms=STORM_WORDS.search(q) is not None,
     )
-    return settle_when(plan, q, day, part)
+
+
+def indic_plan(query: str) -> Plan | None:
+    """A Plan for a Tamil / Hindi / Malayalam question in the common shapes, else None (the
+    model, if reachable, plans the rest)."""
+    said = read_indic(query)
+    return plan_from(said, query) if said and said.complete else None
 
 
 # -- what to say when the model is needed but unreachable ----------------------------------
@@ -486,4 +488,6 @@ def offline_clarify(query: str, why: str) -> Plan:
     table = CLARIFY_PLACE if needs_place else MODEL_DOWN
     short = why.split(" (")[0]  # "gemini: host unreachable", not the breaker's timings
     text = table.get(lang, table["en"]).format(why=short)
-    return Plan(language=lang, english_query=query, intent=Intent.CLARIFY, clarify_question=text)
+    plan = Plan(language=lang, english_query=query, intent=Intent.CLARIFY, clarify_question=text)
+    said = (read_english(query) if lang == "en" else read_indic(query)) if needs_place else None
+    return ask_back(plan, said, text) if said else plan

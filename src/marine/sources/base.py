@@ -89,6 +89,7 @@ def client() -> httpx.AsyncClient:
             timeout=settings.fetch_timeout_s,
             follow_redirects=True,
             headers={"User-Agent": USER_AGENT},
+            verify=net.tls(),
         )
     return _client
 
@@ -189,14 +190,28 @@ def snapshot_lookup(
 _inflight: dict[str, asyncio.Task] = {}
 
 
-async def try_live(url: str, ttl: timedelta, timeout_s: float | None = None) -> FetchOutcome | str:
-    """Fresh cache, else live network within the 2 s budget. Returns an error string on failure.
+# httpx counts connecting and reading separately, so its limit alone let a "6 s" fetch take 9.5 s.
+# A source without a limit of its own gets 2 s for each step and this much in all: a new connection
+# to Open-Meteo has taken 2.8 s, and a late forecast is better than none (measured 2026-12-27).
+WHOLE_FETCH_S = 4.0
+# A source that is no safety input and has just failed is not waited for again for this long.
+RETRY_LATER_S = 300.0
+_failed_lately: dict[str, tuple[float, str]] = {}  # host -> (time.monotonic(), error)
+
+
+async def try_live(
+    url: str, ttl: timedelta, timeout_s: float | None = None, *, optional: bool = False
+) -> FetchOutcome | str:
+    """Fresh cache, else live network within the time limit. Returns an error string on failure.
     Concurrent callers of the same URL (wind + visibility share one weather request) await
-    one in-flight fetch instead of firing twice."""
+    one in-flight fetch instead of firing twice. `optional`: not a safety input."""
     now = datetime.now(UTC)
     cached = cache_read(url)
     if cached and now - cached[1] <= ttl:
         return FetchOutcome(cached[0], "cache", cached[1], 0, None)
+    if optional and (rec := _failed_lately.get(net.host_of(url))):
+        if (age := time.monotonic() - rec[0]) < RETRY_LATER_S:
+            return f"{rec[1]} {age:.0f} s ago; not asked again yet"
     task = _inflight.get(url)
     if task is None or task.get_loop() is not asyncio.get_running_loop():
         task = _inflight[url] = asyncio.create_task(_network(url, now, timeout_s))
@@ -206,8 +221,17 @@ async def try_live(url: str, ttl: timedelta, timeout_s: float | None = None) -> 
                 del _inflight[url]
 
         task.add_done_callback(forget)
-    # The fetch belongs to nobody: an asker who closes the page must not cancel it for the others.
-    return await asyncio.shield(task)
+    # The fetch belongs to nobody: an asker who closes the page must not cancel it for the others,
+    # and an answer that comes too late for this question is in the cache for the next one.
+    limit = timeout_s or WHOLE_FETCH_S
+    try:
+        out = await asyncio.wait_for(asyncio.shield(task), limit)
+    except TimeoutError:
+        log.warning("not waiting longer than %g s: %s", limit, url[:120])
+        out = f"no answer in {limit:g} s"
+    if optional and isinstance(out, str):
+        _failed_lately[net.host_of(url)] = (time.monotonic(), out)
+    return out
 
 
 # INCOIS's warning service sends its complete answer with 202 ("accepted") instead of 200.
@@ -224,6 +248,7 @@ async def _network(url: str, now: datetime, timeout_s: float | None = None) -> F
         net.record_success(url)
         if r.status_code in OK_STATUS:
             payload = r.json()
+            _failed_lately.pop(net.host_of(url), None)
             cache_write(url, payload, now)
             return FetchOutcome(payload, "live", now, round((time.perf_counter() - t0) * 1000))
         error = f"HTTP {r.status_code}"
@@ -288,6 +313,7 @@ class JsonSource(ABC):
     # Safety inputs keep the 2 s budget (settings.fetch_timeout_s). A slower, non-critical
     # source may declare a longer one rather than falling to the snapshot every time.
     timeout_s: float | None = None
+    optional: bool = False  # not a safety input: see try_live
 
     @abstractmethod
     def url(self, q: PointQuery) -> str: ...
@@ -309,7 +335,7 @@ class JsonSource(ABC):
         return obs
 
     async def fetch_live(self, q: PointQuery) -> list[Observation] | str:
-        out = await try_live(self.url(q), self.ttl, self.timeout_s)
+        out = await try_live(self.url(q), self.ttl, self.timeout_s, optional=self.optional)
         if isinstance(out, str):
             return out
         return self._stamp(self.parse(out.payload, q), out)

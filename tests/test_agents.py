@@ -110,6 +110,11 @@ def test_fast_path_romanised_hindi_is_answered_in_hindi():
     assert fast_plan("Is it safe to go out from Kochi tomorrow?").language == "en"
 
 
+def _gemini_says(*pieces: str) -> httpx.Response:
+    chunks = [{"candidates": [{"content": {"parts": [{"text": p}]}}]} for p in pieces]
+    return httpx.Response(200, text="".join(f"data: {json.dumps(c)}\n\n" for c in chunks))
+
+
 def _gemini_mock(seen: list[str], exhausted: set[str]) -> httpx.MockTransport:
     def handler(req: httpx.Request) -> httpx.Response:
         model = req.url.path.split("/models/")[1].split(":")[0]
@@ -130,7 +135,7 @@ def _gemini_mock(seen: list[str], exhausted: set[str]) -> httpx.MockTransport:
                     }
                 },
             )
-        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "ok"}]}}]})
+        return _gemini_says("ok")
 
     return httpx.MockTransport(handler)
 
@@ -167,8 +172,7 @@ async def test_gemini_drops_thinking_config_for_models_that_reject_it():
                 "status": "INVALID_ARGUMENT",
             }
             return httpx.Response(400, json={"error": err})
-        ok = {"candidates": [{"content": {"parts": [{"text": "ok"}]}}]}
-        return httpx.Response(200, json=ok)
+        return _gemini_says("ok")
 
     g = llm_mod.GeminiLLM("k", "lite")
     g.transport = httpx.MockTransport(handler)

@@ -127,7 +127,11 @@ It tries `fast_plan()` first: the question is Latin script, so
 Result: a typed `Plan` object, in **1 ms of parsing** (44 ms is mostly Python import). No
 LLM call, no token cost, no quota risk. **Most demo questions take this path.**
 
-If the fast path returns `None` (Indic script, odd phrasing, a follow-up), `llm_plan()` makes
+A follow-up ("and in the evening?") comes with a small note of the conversation that the page keeps.
+`agents/conversation.py` fills in what the message leaves out, in plain code, and the page shows what
+was carried over. No verdict is remembered: the engine runs again for every question.
+
+If the fast path returns `None` (Indic script, odd phrasing), `llm_plan()` makes
 **one** Gemini call that does language detection + translation + intent + field extraction in
 a single JSON object, validated by Pydantic. If *that* fails too,
 `agents/indic.py` → `indic_plan()` plans Tamil/Hindi/Malayalam deterministically from keyword

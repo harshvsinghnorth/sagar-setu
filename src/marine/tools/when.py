@@ -25,6 +25,7 @@ Problem = Literal["past", "too_far", "which_day"]
 
 class When(BaseModel):
     days: int | None = None  # 0 = today in India; None = no day was named here
+    day_guessed: bool = False  # only an hour was named; `days` is the next time the clock says so
     start_hour: int | None = None  # a clock time was named
     hours: int | None = None  # how long the window is; None = the usual length
     problem: Problem | None = None
@@ -89,6 +90,18 @@ _NUMERIC = re.compile(r"\b(?!24/7)(\d{1,2})(?:/(\d{1,2})(?:/(\d{2,4}))?|-(\d{1,2
 _THE_NTH = re.compile(r"\b(?:on\s+)?the\s+(\d{1,2})(?:st|nd|rd|th)\b(?!\s+(?:zone|pfz|near|clos))")
 _INDIC_DAY_MONTH = re.compile(rf"(?<!\d)(\d{{1,2}})\s*{_INDIC_MONTH}")
 _INDIC_MONTH_DAY = re.compile(rf"{_INDIC_MONTH}\s*(\d{{1,2}})(?!\d)")
+
+# The words this module understands, for telling a clear message from one with an unknown word.
+LATIN_WORDS = frozenset(
+    [*_EN_DAYS, *(d + "s" for d in _EN_DAYS), *_LATIN_HINDI_DAYS, *_EN_MONTHS]
+    + "mon tue tues wed thu thurs fri sat sun january february march april june july august "
+    "september sept october november december one two three four five six seven eight nine ten "
+    "eleven twelve couple in on at from till until by next this coming days day week weeks weekend "
+    "month hour hours hrs hr am pm a p m o clock oclock st nd rd th of ago back yesterday last "
+    "din baad bad mein".split()
+)
+INDIC_WORDS = (*_INDIC_DAYS, *_INDIC_MONTHS, "மணி", "बजे", "മണി", "நாட்கள்", "दिन", "ദിവസ", "நேற்று",
+               "கழித்து", "பிறகு", "பின்", "बाद", "കഴിഞ്ഞ", "ശേഷം", "ഇന്നലെ")  # fmt: skip
 
 # -- counts of days ----------------------------------------------------------------------------
 
@@ -204,6 +217,13 @@ def _named_date(q: str, today: date) -> int | None:
     return None
 
 
+def _two_weekdays(q: str) -> bool:
+    """ "Saturday or Sunday?" is two trips; answering for the first one named would hide that."""
+    names = {**{d: i for i, d in enumerate(_EN_DAYS)}, **_LATIN_HINDI_DAYS}
+    latin = {names[m[1]] for m in _DAY_FULL.finditer(q)}
+    return len(latin | {i for w, i in _INDIC_DAYS.items() if w in q}) > 1
+
+
 def _weekday(q: str) -> int | None:
     if m := _DAY_FULL.search(q):
         w = m[1]
@@ -250,6 +270,8 @@ def read_when(
             out.days = 7 * _first_group(m)
         elif m := _INDIC_AFTER_DAYS.search(q):
             out.days = int(m[1])
+        elif _two_weekdays(forward):
+            return When(problem="which_day")
         elif (w := _weekday(forward)) is not None:
             out.days = (w - today.weekday()) % 7
         elif day is None:  # "yesterday was rough, is it safe today?" is about today
@@ -270,6 +292,7 @@ def read_when(
             out.days = (out.days or {"tomorrow": 1, "day_after": 2}.get(day, 0)) + 1
         elif out.days is None and day is None:
             out.days = 0 if h >= now_ist.hour else 1  # the next time the clock says so
+            out.day_guessed = True
 
     if out.days is not None:
         if out.days < 0:

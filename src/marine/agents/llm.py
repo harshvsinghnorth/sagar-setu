@@ -10,6 +10,7 @@ the way out, one retry with the validation error. Works identically on every pro
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -49,9 +50,16 @@ class LLM(Protocol):
 # used — so one spent quota cannot take the whole assistant down mid-demo. Process-wide, so
 # the API server stops hitting a dead model on every request.
 _PARKED: dict[str, float] = {}  # model -> time.monotonic() after which it may be tried again
+# The model that answered when the first one kept someone waiting. It is asked first for a while,
+# so that the next step of the same question, and the next question, do not wait again.
+_QUICKER: dict[str, float] = {}  # model -> time.monotonic() until which it goes first
+QUICKER_S = 300.0
+# After every model stayed silent, the same question does not wait for them a second time.
+SILENT_S = 30.0
+CONNECT_S = 4.0
 # Models that reject thinkingConfig {thinkingBudget: 0} with 400 INVALID_ARGUMENT (the
 # flash-lite family does). Learned on first refusal, then omitted for that model.
-_NO_THINKING_CONFIG: set[str] = set()
+_NO_THINKING_CONFIG: set[str] = {"gemini-3.5-flash-lite"}
 _RETRY_DELAY = re.compile(r'"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"')
 _FALLBACK_STATUSES = (429, 503)
 
@@ -77,6 +85,7 @@ class GeminiLLM:
         self.api_key, self.model, self.thinking = api_key, model, thinking
         self.models = [model] + [f for f in fallbacks if f and f != model]
         self.transport: httpx.AsyncBaseTransport | None = None  # tests inject a mock here
+        self._silent_until = 0.0
 
     def _url(self, model: str, method: str) -> str:
         return f"https://generativelanguage.googleapis.com/v1beta/models/{model}:{method}"
@@ -84,24 +93,13 @@ class GeminiLLM:
     def _candidates(self) -> list[str]:
         now = time.monotonic()
         live = [m for m in self.models if _PARKED.get(m, 0.0) <= now]
+        live.sort(key=lambda m: _QUICKER.get(m, 0.0) <= now)  # stable: the rest keep their order
         # Everything parked: still try the primary, so the caller gets the real error.
         return live or self.models[:1]
 
     def _client(self) -> httpx.AsyncClient:
-        return httpx.AsyncClient(timeout=settings.llm_timeout_s, transport=self.transport)
-
-    def _rejects_thinking_config(self, model: str, status: int, body: str) -> bool:
-        """True (and remembered) if this 400 is the model refusing thinkingBudget=0."""
-        if (
-            status == 400
-            and not self.thinking
-            and model not in _NO_THINKING_CONFIG
-            and "invalid argument" in body.lower()
-        ):
-            _NO_THINKING_CONFIG.add(model)
-            log.warning("gemini %s rejects thinkingConfig; resending without it", model)
-            return True
-        return False
+        timeout = httpx.Timeout(settings.llm_deadline_s, connect=CONNECT_S)
+        return httpx.AsyncClient(timeout=timeout, transport=self.transport, verify=net.tls())
 
     def _body(self, model: str, system: str, user: str, json_mode: bool, max_tokens: int) -> dict:
         cfg: dict = {"maxOutputTokens": max_tokens, "temperature": 0.2}
@@ -116,91 +114,146 @@ class GeminiLLM:
         }
 
     def _check_reachable(self) -> None:
-        """Fail at once if the API host failed to connect moments ago (marine.net breaker)."""
-        skipped = net.skip_reason(self._url(self.models[0], "generateContent"))
+        """Fail at once if the API host failed to connect moments ago (marine.net breaker), or
+        if every model stayed silent earlier in this question."""
+        skipped = net.skip_reason(self._url(self.models[0], "streamGenerateContent"))
         if skipped:
             raise LLMUnavailable(f"gemini: host unreachable ({skipped})")
+        if time.monotonic() < self._silent_until:
+            raise LLMUnavailable("gemini: no model answered moments ago")
+
+    async def _words(
+        self, model: str, system: str, user: str, json_mode: bool, max_tokens: int
+    ) -> AsyncIterator[str]:
+        """One model's reply, piece by piece. Raises LLMUnavailable if the model refuses."""
+        url = self._url(model, "streamGenerateContent") + "?alt=sse"
+        while True:
+            sent = self._body(model, system, user, json_mode, max_tokens)
+            async with (
+                self._client() as c,
+                c.stream("POST", url, headers={"x-goog-api-key": self.api_key}, json=sent) as r,
+            ):
+                net.record_success(url)
+                if r.status_code == 200:
+                    async for line in r.aiter_lines():
+                        if not line.startswith("data: "):
+                            continue
+                        try:
+                            parts = json.loads(line[6:])["candidates"][0]["content"]["parts"]
+                        except (KeyError, IndexError, ValueError):
+                            continue
+                        for p in parts:
+                            if p.get("text"):
+                                yield p["text"]
+                    return
+                body = (await r.aread()).decode(errors="ignore")
+            if (
+                r.status_code == 400
+                and "thinkingConfig" in sent["generationConfig"]
+                and "invalid argument" in body.lower()
+            ):
+                _NO_THINKING_CONFIG.add(model)
+                log.warning("gemini %s rejects thinkingConfig; resending without it", model)
+                continue
+            if r.status_code in _FALLBACK_STATUSES:
+                _park(model, r.status_code, body)
+            raise LLMUnavailable(f"{model}: HTTP {r.status_code} {body[:200]}")
+
+    async def _first_to_answer(
+        self, system: str, user: str, *, json_mode: bool, max_tokens: int
+    ) -> AsyncIterator[str]:
+        """The reply of whichever model starts talking first. The next model is asked when one
+        refuses; all the others as well when one has said nothing for `llm_first_word_s`."""
+        self._check_reachable()
+        net.tls()  # the first time this takes a second, which is not the model's fault
+        t0 = time.monotonic()
+        deadline = t0 + settings.llm_deadline_s
+        todo = self._candidates()
+        # What is heard: (request number, piece of text | None at the end | what went wrong)
+        said: asyncio.Queue[tuple[int, str | None | Exception]] = asyncio.Queue()
+        asked: list[str] = []  # request number -> model
+        listening: dict[int, asyncio.Task] = {}
+
+        async def listen(n: int) -> None:
+            try:
+                async for text in self._words(asked[n], system, user, json_mode, max_tokens):
+                    said.put_nowait((n, text))
+                said.put_nowait((n, None))
+            except Exception as e:  # noqa: BLE001 — handed to the question that is waiting
+                said.put_nowait((n, e))
+
+        def ask(model: str) -> float:
+            asked.append(model)
+            listening[len(asked) - 1] = asyncio.create_task(listen(len(asked) - 1))
+            return time.monotonic() + settings.llm_first_word_s
+
+        failed, kept_waiting = "", False
+        try:
+            patience = ask(todo.pop(0))
+            while True:  # until one of them says its first word
+                left = (deadline if kept_waiting else patience) - time.monotonic()
+                try:
+                    n, text = await asyncio.wait_for(said.get(), max(0.0, left))
+                except TimeoutError:
+                    log.warning("gemini: no word yet from %s", ", ".join(asked))
+                    if kept_waiting:
+                        self._silent_until = time.monotonic() + SILENT_S
+                        raise LLMUnavailable(
+                            f"gemini: no answer in {settings.llm_deadline_s:g} s {failed}".rstrip()
+                        ) from None
+                    kept_waiting = True
+                    # With no other model left the same one is asked again: one request can hang
+                    # while the next is answered at once.
+                    for model in todo or asked[-1:]:
+                        ask(model)
+                    todo = []
+                    continue
+                if isinstance(text, str):
+                    break
+                if isinstance(text, net.CONNECT_ERRORS):  # the same host serves every model
+                    net.record_failure(self._url(asked[n], ""), text)
+                    raise LLMUnavailable(f"gemini: {type(text).__name__}") from text
+                failed = (
+                    f"({asked[n]}: {type(text).__name__ if text else 'empty reply'} {text or ''})"
+                )
+                del listening[n]
+                if todo:
+                    patience = ask(todo.pop(0))
+                elif not listening:
+                    raise LLMUnavailable(f"gemini: every model unavailable {failed}")
+
+            self.model = asked[n]
+            if kept_waiting:
+                _QUICKER.clear()
+                _QUICKER[self.model] = time.monotonic() + QUICKER_S
+            for other, task in listening.items():
+                if other != n:
+                    task.cancel()
+            log.info("gemini %s first word %d ms", self.model, (time.monotonic() - t0) * 1000)
+            while True:  # the rest of its reply
+                yield text
+                speaker = None
+                while speaker != n:
+                    try:
+                        speaker, text = await asyncio.wait_for(said.get(), settings.llm_stall_s)
+                    except TimeoutError:
+                        raise LLMUnavailable(f"gemini: {self.model} stopped mid-reply") from None
+                if text is None:
+                    return
+                if isinstance(text, Exception):
+                    raise LLMUnavailable(f"gemini: {type(text).__name__} mid-reply") from text
+        finally:
+            for task in listening.values():
+                task.cancel()
+            await asyncio.gather(*listening.values(), return_exceptions=True)
 
     async def complete(self, system, user, *, json_mode=False, max_tokens=1024) -> str:
-        t0 = time.perf_counter()
-        last = ""
-        self._check_reachable()
-        for model in self._candidates():
-            url = self._url(model, "generateContent")
-            try:
-                async with self._client() as c:
-                    for _attempt in range(2):
-                        r = await c.post(
-                            url,
-                            headers={"x-goog-api-key": self.api_key},
-                            json=self._body(model, system, user, json_mode, max_tokens),
-                        )
-                        if not self._rejects_thinking_config(model, r.status_code, r.text):
-                            break
-            except httpx.HTTPError as e:  # network trouble affects every model: fail fast
-                net.record_failure(url, e)
-                raise LLMUnavailable(f"gemini: {type(e).__name__}") from e
-            net.record_success(url)
-            if r.status_code in _FALLBACK_STATUSES:
-                _park(model, r.status_code, r.text)
-                last = f"{model}: HTTP {r.status_code} {r.text[:200]}"
-                continue
-            if r.status_code != 200:
-                raise LLMUnavailable(f"gemini: HTTP {r.status_code} {r.text[:200]}")
-            try:
-                text = "".join(
-                    p.get("text", "") for p in r.json()["candidates"][0]["content"]["parts"]
-                )
-            except (KeyError, IndexError, ValueError) as e:
-                raise LLMUnavailable(f"gemini: malformed response ({e})") from e
-            self.model = model
-            log.info("gemini %s complete %d ms", model, (time.perf_counter() - t0) * 1000)
-            return text
-        raise LLMUnavailable(f"gemini: every model unavailable ({last})")
+        words = self._first_to_answer(system, user, json_mode=json_mode, max_tokens=max_tokens)
+        return "".join([w async for w in words])
 
     async def stream(self, system, user, *, max_tokens=1024) -> AsyncIterator[str]:
-        last = ""
-        self._check_reachable()
-        for model in self._candidates():
-            url = self._url(model, "streamGenerateContent") + "?alt=sse"
-            for _attempt in range(2):
-                resend = False
-                try:
-                    async with self._client() as c:
-                        async with c.stream(
-                            "POST",
-                            url,
-                            headers={"x-goog-api-key": self.api_key},
-                            json=self._body(model, system, user, False, max_tokens),
-                        ) as r:
-                            if r.status_code != 200:
-                                body = (await r.aread()).decode(errors="ignore")
-                                if self._rejects_thinking_config(model, r.status_code, body):
-                                    resend = True
-                                elif r.status_code in _FALLBACK_STATUSES:
-                                    _park(model, r.status_code, body)
-                                    last = f"{model}: HTTP {r.status_code}"
-                                else:
-                                    raise LLMUnavailable(f"gemini stream: HTTP {r.status_code}")
-                            else:
-                                self.model = model
-                                async for line in r.aiter_lines():
-                                    if not line.startswith("data: "):
-                                        continue
-                                    try:
-                                        chunk = json.loads(line[6:])
-                                        for p in chunk["candidates"][0]["content"]["parts"]:
-                                            if p.get("text"):
-                                                yield p["text"]
-                                    except (KeyError, IndexError, ValueError):
-                                        continue
-                                return
-                except httpx.HTTPError as e:
-                    net.record_failure(url, e)
-                    raise LLMUnavailable(f"gemini stream: {type(e).__name__}") from e
-                if not resend:
-                    break
-        raise LLMUnavailable(f"gemini stream: every model unavailable ({last})")
+        async for w in self._first_to_answer(system, user, json_mode=False, max_tokens=max_tokens):
+            yield w
 
 
 # -- Ollama (local, offline) ---------------------------------------------------------------
@@ -222,7 +275,7 @@ class OllamaLLM:
         if json_mode:
             body["format"] = "json"
         try:
-            async with httpx.AsyncClient(timeout=settings.llm_timeout_s * 3) as c:
+            async with httpx.AsyncClient(timeout=settings.llm_timeout_s * 3, verify=net.tls()) as c:
                 r = await c.post(f"{self.url}/api/chat", json=body)
         except httpx.HTTPError as e:
             raise LLMUnavailable(f"ollama: {type(e).__name__} (is `ollama serve` running?)") from e
@@ -238,7 +291,7 @@ class OllamaLLM:
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         }
         try:
-            async with httpx.AsyncClient(timeout=settings.llm_timeout_s * 3) as c:
+            async with httpx.AsyncClient(timeout=settings.llm_timeout_s * 3, verify=net.tls()) as c:
                 async with c.stream("POST", f"{self.url}/api/chat", json=body) as r:
                     async for line in r.aiter_lines():
                         if line:

@@ -114,12 +114,20 @@ async def test_an_old_list_does_not_count_as_nothing_in_force(monkeypatch):
 async def test_a_saved_copy_holds_overnight_but_not_for_days(monkeypatch):
     answers(monkeypatch)
     assert (await incois_warnings.fetch_sea_warnings()).outcome.provenance == "live"
+    urls = (incois_warnings.WAVES_URL, incois_warnings.CURRENTS_URL)
+    saved = {u: base.cache_read(u)[0] for u in urls}
     answers(monkeypatch, 503, 503)
-    monkeypatch.setattr(incois_warnings, "TTL", timedelta(0))
-    feed = await incois_warnings.fetch_sea_warnings(datetime.now(UTC) + timedelta(hours=11))
+
+    def saved_hours_ago(hours):
+        for url, payload in saved.items():
+            base.cache_write(url, payload, incois_warnings._utcnow() - timedelta(hours=hours))
+
+    saved_hours_ago(11)
+    feed = await incois_warnings.fetch_sea_warnings()
     assert feed.outcome.provenance == "stale_cache" and len(feed.notices) == 7
     with pytest.raises(SourceUnavailable, match="no copy newer than 12 h"):
-        await incois_warnings.fetch_sea_warnings(datetime.now(UTC) + timedelta(hours=13))
+        saved_hours_ago(13)
+        await incois_warnings.fetch_sea_warnings()
 
 
 # -- whose warning is it? ------------------------------------------------------------------------

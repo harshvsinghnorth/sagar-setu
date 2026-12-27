@@ -5,6 +5,7 @@ import httpx
 import pytest
 
 from marine import net
+from marine.agents import llm
 from marine.config import SNAPSHOT_DIR
 from marine.sources import base, incois_warnings, metar
 from marine.tools import windows
@@ -14,8 +15,16 @@ from marine.tools import windows
 def _fresh_circuit_breaker():
     """A host marked unreachable by one test must not be skipped in the next."""
     net.reset()
+    base._failed_lately.clear()
     yield
     net.reset()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_models():
+    """What one test learned about a model (spent, slow, quick) must not reach the next."""
+    for memory in (llm._PARKED, llm._QUICKER, llm._NO_THINKING_CONFIG):
+        memory.clear()
 
 
 @pytest.fixture(autouse=True)

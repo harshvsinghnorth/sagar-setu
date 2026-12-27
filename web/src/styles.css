@@ -75,6 +75,10 @@ button, input, select { font: inherit; }
 .bank-en { font-size: 12px; font-style: italic; }
 
 .turn { margin-bottom: 22px; }
+.carried { font-size: 12px; margin: 4px 0 0 2px; }
+.convo { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 18px 0; font-size: 12px; }
+.convo button { flex: none; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink2); font-size: 12px; cursor: pointer; }
+.convo button:hover { border-color: var(--blue); color: var(--blue); }
 .q { background: var(--bg); border-radius: 12px 12px 12px 4px; padding: 8px 12px; display: inline-block; max-width: 95%; }
 .a { margin-top: 10px; white-space: pre-wrap; line-height: 1.55; font-size: 15px; }
 .a.streaming::after { content: "▍"; color: var(--blue); animation: blink 1s steps(2) infinite; }

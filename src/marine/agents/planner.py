@@ -18,7 +18,7 @@ from __future__ import annotations
 import re
 import time
 from enum import StrEnum
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, Field, field_validator
 from pydantic.json_schema import SkipJsonSchema
@@ -34,6 +34,9 @@ from marine.tools.locations import (
 )
 from marine.tools.when import Problem, read_when
 from marine.tools.windows import Day, DayPart, days_ahead, named_window, part_or_default
+
+if TYPE_CHECKING:
+    from marine.agents.conversation import Memory
 
 
 class Intent(StrEnum):
@@ -99,6 +102,13 @@ class Plan(BaseModel):
     when_problem: SkipJsonSchema[Problem | None] = None  # why that day cannot be answered
     # asks about a cyclone, a storm, lightning or an official warning
     about_storms: SkipJsonSchema[bool] = False
+    # For the next question in the conversation (agents/conversation.py).
+    asked: SkipJsonSchema[Intent | None] = None  # what was wanted, when we had to ask back
+    day_said: SkipJsonSchema[bool] = False  # the person named the day; else it is our default
+    hours_said: SkipJsonSchema[bool] = False  # the same for the part of the day or the hour
+    follows: SkipJsonSchema[str | None] = None  # the question before, if this one leans on it
+    carried: SkipJsonSchema[list[str]] = Field(default_factory=list)  # what was taken from it
+    small_talk: SkipJsonSchema[bool] = False  # "thanks": nothing was asked
 
     @field_validator("heading_deg", mode="before")
     @classmethod
@@ -126,6 +136,30 @@ class Plan(BaseModel):
             days=self.days_ahead,
             start_hour=self.start_hour,
             hours=self.hours,
+        )
+
+
+class Said(BaseModel):
+    """What one message says by itself, read without a model. None = not mentioned."""
+
+    language: str
+    text: str  # lower case, western digits: what tools/when.py reads the day from
+    intent: Intent | None = None
+    place: ResolvedLocation | None = None
+    place_name: str | None = None  # as it was written
+    day: Day | None = None
+    part: DayPart | None = None
+    vessel: VesselClass | None = None
+    heading_deg: float | None = None
+    speed_kt: float | None = None
+    pfz_index: int | None = None
+    about_storms: bool = False
+
+    @property
+    def complete(self) -> bool:
+        """A question that needs nothing from anywhere else."""
+        return self.intent is not None and (
+            self.place is not None or self.intent not in NEEDS_LOCATION
         )
 
 
@@ -381,9 +415,12 @@ def settle_when(plan: Plan, text: str, day: Day | None, part: DayPart | None) ->
     """Fix the day and hours the question is about. `day` and `part` are what its words said,
     None if nothing. A day that cannot be answered becomes a question back to the asker: it is
     never quietly swapped for another one."""
+    plan.day_said, plan.hours_said = day is not None, part is not None
     if plan.intent not in NEEDS_LOCATION or plan.intent == Intent.CHLOROPHYLL:
         return plan  # "fewer fish since last week" is not asking for last week's forecast
     w = read_when(text, part, day)
+    plan.day_said |= w.days is not None and not w.day_guessed
+    plan.hours_said |= w.start_hour is not None
     plan.days_ahead, plan.start_hour, plan.hours = w.days, w.start_hour, w.hours
     if w.days is not None:
         plan.day = {0: "today", 1: "tomorrow", 2: "day_after"}.get(w.days, plan.day)
@@ -406,8 +443,22 @@ def settle_when(plan: Plan, text: str, day: Day | None, part: DayPart | None) ->
     if plan.when_problem:
         from marine.agents.indic import when_reply  # indic imports this module
 
-        plan.intent = Intent.CLARIFY
+        plan.asked, plan.intent, plan.day_said = plan.intent, Intent.CLARIFY, False
         plan.clarify_question = when_reply(plan.when_problem, plan.language)
+    return plan
+
+
+def ask_back(plan: Plan, said: Said, question: str) -> Plan:
+    """Turn a question without a usable place into a question back, and keep what it did say, so
+    that "Kochi" is enough of an answer."""
+    if said.intent in NEEDS_LOCATION:
+        plan.intent = said.intent
+        plan.vessel = plan.vessel or said.vessel
+        plan.day = said.day or plan.day
+        plan.part = part_or_default(plan.day, said.part)
+        plan = settle_when(plan, said.text, said.day, said.part)
+        plan.asked, plan.when_problem = said.intent, None
+    plan.intent, plan.clarify_question = Intent.CLARIFY, question
     return plan
 
 
@@ -564,8 +615,8 @@ def _find_location(text: str) -> tuple[str, ResolvedLocation] | None:
     return (best[1], best[2]) if best else None
 
 
-def fast_plan(query: str) -> Plan | None:
-    """Deterministic plan for Latin-script questions in the common shapes, else None."""
+def read_english(query: str) -> Said | None:
+    """What a Latin-script message says, or None for another script."""
     if detect_script(query) != "en":
         return None
     q = query.lower()
@@ -580,32 +631,53 @@ def fast_plan(query: str) -> Plan | None:
             break
         if any(_mentions(q, w) for w in words):
             intent = cand
-    if intent is None:
-        return None
     loc = _find_location(q)
-    day, part = _day(q), _part(q)
     vessel = next((v for w, v in VESSEL_WORDS.items() if w in q), None)
     if vessel is None and (length := find_length_m(q)):
         vessel = VesselClass.from_length_m(length)
-    # Explanatory phrasing with no place is general knowledge or clarify — the model decides.
-    if intent in NEEDS_LOCATION and loc is None:
-        return None
-    plan = Plan(
+    return Said(
         language="hi" if _is_hinglish(q) else "en",
-        english_query=query,
+        text=q,
         intent=intent,
-        location_name=loc[0] if loc else None,
-        location=loc[1] if loc else None,
-        day=day or "tomorrow",
-        part=part_or_default(day or "tomorrow", part),
+        place_name=loc[0] if loc else None,
+        place=loc[1] if loc else None,
+        day=_day(q),
+        part=_part(q),
         vessel=vessel,
         heading_deg=find_heading(q),
         speed_kt=find_speed(q),
-        pfz_index=_pfz_index(q) if intent in (Intent.ROUTE, Intent.PFZ) else None,
-        source="fast_path",
+        pfz_index=_pfz_index(q),
         about_storms=STORM_WORDS.search(q) is not None,
     )
-    return settle_when(plan, q, day, part)
+
+
+def plan_from(said: Said, query: str) -> Plan:
+    """The plan for a complete question."""
+    assert said.intent is not None
+    day = said.day or "tomorrow"
+    plan = Plan(
+        language=said.language,
+        english_query=query,
+        intent=said.intent,
+        location_name=said.place_name,
+        location=said.place,
+        day=day,
+        part=part_or_default(day, said.part),
+        vessel=said.vessel,
+        heading_deg=said.heading_deg,
+        speed_kt=said.speed_kt,
+        pfz_index=said.pfz_index if said.intent in (Intent.ROUTE, Intent.PFZ) else None,
+        source="fast_path",
+        about_storms=said.about_storms,
+    )
+    return settle_when(plan, said.text, said.day, said.part)
+
+
+def fast_plan(query: str) -> Plan | None:
+    """Deterministic plan for Latin-script questions in the common shapes, else None."""
+    said = read_english(query)
+    # Explanatory phrasing with no place is general knowledge or clarify — the model decides.
+    return plan_from(said, query) if said and said.complete else None
 
 
 # -- LLM path -------------------------------------------------------------------------------------
@@ -647,26 +719,39 @@ async def llm_plan(llm: LLM, query: str) -> Plan:
     # What was asked, in English: the asker's own words if they are, else the translation.
     text = (query if detect_script(query) == "en" else plan.english_query or "").lower()
     plan.about_storms = STORM_WORDS.search(f"{query} {plan.english_query}") is not None
-    if plan.intent in NEEDS_LOCATION and plan.location is None:
-        plan.intent = Intent.CLARIFY
-        plan.clarify_question = (
+    if plan.intent == Intent.CLARIFY or (plan.intent in NEEDS_LOCATION and plan.location is None):
+        said = read_english(text) or Said(language=plan.language, text=text)
+        if plan.intent != Intent.CLARIFY:
+            said.intent = plan.intent
+        question = (
             not_found_reply(plan.location_name, suggest_places(plan.location_name), plan.language)
-            if plan.location_name
+            if plan.location_name and plan.location is None
             else plan.clarify_question or "Which harbour or landing centre are you asking about?"
         )
+        return ask_back(plan, said, question)
     if plan.heading_deg is None:
         plan.heading_deg = find_heading(text)
     return settle_when(plan, text, _day(text), _part(text))
 
 
-async def make_plan(query: str, llm: LLM | None, *, force_llm: bool = False) -> Plan:
+async def make_plan(
+    query: str, llm: LLM | None, *, before: Memory | None = None, force_llm: bool = False
+) -> Plan:
     """English fast path first; the model for everything else. If the model is unreachable,
     Tamil / Hindi / Malayalam questions fall back to the deterministic Indic path, and what
-    still cannot be planned gets an honest reply in the asker's language."""
-    from marine.agents.indic import indic_plan, offline_clarify  # indic imports this module
+    still cannot be planned gets an honest reply in the asker's language. `before`: what the
+    conversation is about, for a message that goes on from the last one."""
+    # Both import this module.
+    from marine.agents import conversation
+    from marine.agents.indic import indic_plan, offline_clarify
 
     t0 = time.perf_counter()
-    plan = None if force_llm else fast_plan(query)
+    before = before if before and before.fresh() else None
+    plan = conversation.thanks(query, before)
+    if plan is None and before:
+        plan = await conversation.next_plan(query, llm, before)
+    if plan is None and not force_llm:
+        plan = fast_plan(query)
     if plan is None:
         why = "not configured"
         if llm is not None:

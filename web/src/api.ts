@@ -58,6 +58,10 @@ export interface AgentEvent {
   detail: string;
 }
 
+/** What the conversation is about. Made by the server and sent back with the next question; the
+ * page only ever forgets the boat, when another one is chosen from the list. */
+export interface Memory { vessel: Vessel | null; [k: string]: unknown }
+
 export interface AskResult {
   query: string;
   plan: {
@@ -72,6 +76,7 @@ export interface AskResult {
     heading_deg: number | null;
     speed_kt: number | null;
     model_unavailable?: boolean;
+    carried: string[]; // what this question left out and was taken from the one before
   };
   answer: { text: string; language: string; source: string; verified: boolean; unsupported: string[] };
   verdict: Verdict | null;
@@ -80,6 +85,7 @@ export interface AskResult {
   gaps: string[];
   ledger: { observations: Observation[]; missing: Missing[]; sources: Record<string, Provenance>; degraded: boolean };
   events: AgentEvent[];
+  memory: Memory;
   analytics?: { latest: number; unit: string; baseline_mean: number; baseline_sd: number; z_score: number; trend: string; interpretation: string };
   map: {
     location?: { lat: number; lon: number; name: string };
@@ -105,6 +111,9 @@ export interface AskResult {
   };
 }
 
+/** The engine's part of the result. It arrives before the text is written. */
+export type EarlyVerdict = Pick<AskResult, "verdict" | "window" | "degradation" | "gaps">;
+
 export interface StaticGeo {
   eez: GeoJSON.Feature;
   imbl: GeoJSON.FeatureCollection;
@@ -115,6 +124,7 @@ export const API = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
 export interface AskHandlers {
   onAgent: (ev: AgentEvent) => void;
+  onVerdict: (v: EarlyVerdict) => void;
   onChunk: (text: string) => void;
   onReset: () => void;
   onResult: (r: AskResult) => void;
@@ -128,7 +138,7 @@ const ASK_TIMEOUT_MS = 60_000;
  * fail ends in exactly one plain-language onError — never a bare "Failed to fetch", never a
  * turn that silently stops. */
 export async function askStream(
-  body: { query: string; vessel?: Vessel; lat?: number; lon?: number; heading_deg?: number; speed_kt?: number },
+  body: { query: string; memory?: Memory | null; vessel?: Vessel; lat?: number; lon?: number; heading_deg?: number; speed_kt?: number },
   h: AskHandlers,
   signal?: AbortSignal,
 ): Promise<void> {
@@ -192,6 +202,7 @@ async function readStream(stream: ReadableStream<Uint8Array>, h: AskHandlers): P
       if (!data) continue;
       const payload = JSON.parse(data);
       if (event === "agent") h.onAgent(payload);
+      else if (event === "verdict") h.onVerdict(payload);
       else if (event === "chunk") h.onChunk(payload.text);
       else if (event === "reset") h.onReset();
       else if (event === "result") h.onResult(payload);

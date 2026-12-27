@@ -23,17 +23,19 @@ from typing import Any
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError, field_validator
 from shapely.geometry import mapping, shape
 
 from marine import net
+from marine.agents.conversation import ANSWER_KEPT, Memory
 from marine.agents.llm import LLMUnavailable, get_llm
-from marine.agents.synthesis import RESET
+from marine.agents.synthesis import RESET, Brief
 from marine.config import ROOT, SNAPSHOT_DIR, STATIC_DIR, settings
 from marine.fixtures import HARBOURS, KNOWN_PORTS
 from marine.geo.boundaries import IMBL_TYPES, load_eez
 from marine.geo.offshore import offshore_point
 from marine.graph import ask_streaming
+from marine.risk.rules import RiskVerdict
 from marine.risk.thresholds import TABLE_SOURCE, TABLES, VesselClass
 from marine.sources import gdacs, incois_pfz, incois_warnings, metar, sachet
 from marine.sources.base import PointQuery
@@ -110,6 +112,17 @@ class AskRequest(BaseModel):
     heading_deg: float | None = Field(default=None, ge=0, lt=360)
     speed_kt: float | None = Field(default=None, ge=0, le=40)
     llm: str = "auto"
+    # The `memory` of the last answer, sent back unchanged. The server keeps no conversations.
+    memory: Memory | None = None
+
+    @field_validator("memory", mode="wrap")
+    @classmethod
+    def _or_start_again(cls, value: Any, read: Any) -> Memory | None:
+        """A memory we cannot read (a page left open over an update) must not block the question."""
+        try:
+            return read(value)
+        except ValidationError:
+            return None
 
 
 def _sse(event: str, data: Any) -> str:
@@ -226,6 +239,17 @@ def health() -> dict:
 # -- the result payload ----------------------------------------------------------------------------
 
 
+def _verdict_payload(verdict: RiskVerdict | None, brief: Brief) -> dict:
+    """The engine's decision, and what was stale or missing when it was taken. Sent as soon as
+    it exists and again with the full result, so the two can never differ."""
+    return {
+        "verdict": verdict.model_dump() | {"label": verdict.label} if verdict else None,
+        "window": brief.window,
+        "degradation": brief.degradation,
+        "gaps": brief.gaps,
+    }
+
+
 def _result_payload(state: dict) -> dict:
     plan, ans, verdict = state["plan"], state["answer"], state.get("verdict")
     ctx: ToolContext = state["ctx"]
@@ -246,6 +270,7 @@ def _result_payload(state: dict) -> dict:
             "heading_deg": plan.heading_deg,
             "speed_kt": plan.speed_kt,
             "model_unavailable": plan.model_unavailable,
+            "carried": plan.carried,
         },
         "answer": {
             "text": ans.text,
@@ -254,10 +279,7 @@ def _result_payload(state: dict) -> dict:
             "verified": ans.verification.ok,
             "unsupported": ans.verification.unsupported,
         },
-        "verdict": verdict.model_dump() | {"label": verdict.label} if verdict else None,
-        "window": ans.brief.window,
-        "degradation": ans.brief.degradation,
-        "gaps": ans.brief.gaps,
+        **_verdict_payload(verdict, ans.brief),
         "ledger": {
             "observations": [o.model_dump() for o in ctx.ledger.observations],
             "missing": [m.model_dump() for m in ctx.ledger.missing],
@@ -265,6 +287,9 @@ def _result_payload(state: dict) -> dict:
             "degraded": ctx.ledger.degraded(),
         },
         "events": state.get("events", []),
+        "memory": state["memory"]
+        .model_copy(update={"answer": ans.text[:ANSWER_KEPT]})
+        .model_dump(mode="json"),
         "map": {},
     }
     m = out["map"]
@@ -396,6 +421,9 @@ async def ask_endpoint(req: AskRequest) -> StreamingResponse:
     async def on_event(ev: dict) -> None:
         await queue.put(("agent", ev))
 
+    async def on_verdict(verdict: RiskVerdict, brief: Brief) -> None:
+        await queue.put(("verdict", _verdict_payload(verdict, brief)))
+
     overrides = {
         k: v
         for k, v in {
@@ -416,7 +444,9 @@ async def ask_endpoint(req: AskRequest) -> StreamingResponse:
                 ctx=ToolContext(),
                 on_chunk=on_chunk,
                 on_event=on_event,
+                on_verdict=on_verdict,
                 overrides=overrides,
+                before=req.memory,
             )
             await queue.put(("result", _result_payload(state)))
         except Exception as e:  # noqa: BLE001 — the client must always get a terminal event

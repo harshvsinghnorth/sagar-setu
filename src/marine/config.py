@@ -23,7 +23,12 @@ class Settings(BaseSettings):
     anthropic_model: str = "claude-opus-5"
     ollama_url: str = "http://localhost:11434"
     ollama_model: str = "qwen2.5:7b"
-    llm_timeout_s: float = 20.0
+    llm_timeout_s: float = 20.0  # Anthropic and Ollama
+    # Gemini, measured 2026-12-27 (BUILD_LOG Step 57): the backup models mostly start within
+    # 1.4 s and paused for 0.9 s at most; the main one took 5 to 19 s; one call never answered.
+    llm_first_word_s: float = 2.5  # nothing by then: the other models are asked as well
+    llm_deadline_s: float = 12.0  # nothing from any model by then: carry on without
+    llm_stall_s: float = 3.0  # silence in the middle of a reply
     copernicus_username: str = ""
     copernicus_password: str = ""
     imd_api_key: str = ""

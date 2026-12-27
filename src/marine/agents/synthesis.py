@@ -79,6 +79,11 @@ class Brief(BaseModel):
     gaps: list[str] = Field(default_factory=list)
     degradation: list[str] = Field(default_factory=list)
     knowledge_answer: str | None = None
+    # A follow-up question and the one before it. Kept out of `brief_text`: a number in someone's
+    # question is not evidence, and the verifier reads that text.
+    question: str | None = None
+    follows: str | None = None
+    day: str | None = None  # the window's day as a word: the model once called Monday "today"
     allowed_numbers: set[float] = Field(default_factory=set)  # what verify() accepts
 
 
@@ -224,6 +229,7 @@ def build_brief(
         location=plan.location.name if plan.location else (plan.location_name or "your location"),
         knowledge_answer=plan.knowledge_answer,
         about_storms=plan.about_storms,
+        follows=plan.follows,
     )
     nums: set[float] = set(ledger.values())
     if plan.intent == Intent.GENERAL_KNOWLEDGE:
@@ -234,6 +240,10 @@ def build_brief(
         nums |= {float(m.group(1).replace(",", ".")) for m in _NUM.finditer(q)}
     if ocean:
         b.window = describe_window(ocean.window_start, ocean.window_end)
+        ahead = days_ahead(ocean.window_start)
+        b.day = {0: "today", 1: "tomorrow, not today", 2: "the day after tomorrow"}.get(
+            ahead, "later this week, not today"
+        )
         nums |= {ocean.window_start.astimezone(IST).hour, ocean.window_end.astimezone(IST).hour}
         if (ahead := days_ahead(ocean.window_start)) >= FAR_AHEAD_DAYS:
             b.outlook = (
@@ -545,16 +555,14 @@ Absolute rules:
 10. If the BRIEF has a "places" line, two places were checked: say in one short sentence which one decides the verdict and how the other differs. The verdict is for the whole trip: never present the milder place as permission to go. "out at sea" gives the conditions at the far place, "conditions near the shore" those at the near one; do not mix them up.
 11. If the BRIEF has a route: give the legs as compass direction and km, the time, how far inside the maritime boundary it stays, and what the straight line would have meant. End with one short sentence that this is advice, not a navigation chart.
 12. If the BRIEF has an "outlook" line, say it in one short sentence.
-13. If the BRIEF says "asked about: storms and warnings", answer that first: say what the hazard checks found before anything else.
-14. If the boundary line says a speed was assumed, say so: the fisherman did not give one."""
+13. If the boundary line says a speed was assumed, say so: the fisherman did not give one."""
 
 
 def brief_text(b: Brief) -> str:
     parts = [f"intent: {b.intent}", f"location: {b.location}"]
     if b.window:
-        parts.append(f"window: {b.window}")
-    if b.about_storms:
-        parts.append("asked about: storms and warnings")
+        # "17:00–21:00" came back as "between 17:00 and 17:00".
+        parts.append(f"window: {b.window.replace('–', ' to ')} ({b.day})")
     if b.verdict:
         parts.append(f"VERDICT: {b.verdict} (status {b.verdict_status}) for a {b.vessel} craft")
         parts.append(f"begin the reply with: {verdict_phrase(b.language, b.verdict)}")
@@ -598,9 +606,29 @@ def brief_text(b: Brief) -> str:
     return "\n".join(parts)
 
 
+FOLLOW_UP = """
+
+This reply continues a conversation. Before, they asked: "{before}"
+Now they say: "{now}"
+Answer what they say now, first and directly, from the BRIEF, in two to five short sentences. They have read the earlier reply and every measurement is on their screen, so leave out the measurements, fishing zones and boundaries that do not matter for this question, even where a rule above asks for them. If the place or the day is new, give the waves and the wind at the worse of the two places.
+Never leave out: the VERDICT if there is one, and what causes it; an official warning; that some data is old or stored; a check that could not be made.
+If they ask why, give the reasons in the BRIEF. Name the place and the day once, so that it is clear what the reply is about. Never confirm a number from their message unless it is in the BRIEF, and do not say what the earlier reply was: you do not have it."""
+
+
+# Sent only when it applies: as a rule with an "if" it made the model write "regarding your
+# question about storms" to people who had not asked about any (seen 2026-12-27).
+STORMS_FIRST = """
+
+They asked about storms and warnings: say what the hazard checks found before anything else."""
+
+
 async def draft(llm: LLM, b: Brief, *, correction: str | None = None) -> AsyncIterator[str]:
     system = SYNTHESIS_SYSTEM.format(language=LANG_NAMES.get(b.language, b.language))
     user = "BRIEF:\n" + brief_text(b)
+    if b.about_storms:
+        user += STORMS_FIRST
+    if b.follows and b.question and b.intent != Intent.GENERAL_KNOWLEDGE:
+        user += FOLLOW_UP.format(before=b.follows, now=b.question)
     if correction:
         user += f"\n\nYour previous draft was rejected: {correction}\nWrite it again following the rules."
     async for chunk in llm.stream(system, user, max_tokens=700):
@@ -762,6 +790,10 @@ _DATE_TIME = re.compile(
 )
 
 
+# "between 17:00 and 17:00": both are in the brief, but it is not the window.
+_SAME_HOUR_TWICE = re.compile(r"\b(\d{1,2}:\d{2})\s*(?:-|–|—|to|and|till|until|से|முதல்|മുതൽ)\s*\1\b")
+
+
 def verify(text: str, b: Brief) -> Verification:
     """Every number in the draft must be in the brief, and one written with a unit must be there
     in that unit: "waves 4.7 m" is not supported by a wind of 4.7 kt. Dates and clock times are
@@ -789,6 +821,8 @@ def verify(text: str, b: Brief) -> Verification:
             continue
         bad.append(m.group(0))
     contradiction = None
+    if m := _SAME_HOUR_TWICE.search(text.translate(_DIGIT_MAP)):
+        bad.append(m.group(0))
     if b.intent not in (Intent.GENERAL_KNOWLEDGE, Intent.OFF_TOPIC):
         contradiction = _contradicts(text, b)
         # No engine verdict exists, so the prose may not supply one (rule 1).

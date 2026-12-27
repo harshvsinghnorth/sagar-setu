@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { API, askStream, fetchHealth, fetchQuestionBank, fetchStaticGeo, MODEL_HOST, START_HINT, type AgentEvent, type AskResult, type Health, type QuestionBank as Bank, type StaticGeo, type Vessel } from "./api";
+import { API, askStream, fetchHealth, fetchQuestionBank, fetchStaticGeo, MODEL_HOST, START_HINT, type AgentEvent, type AskResult, type EarlyVerdict, type Health, type Memory, type QuestionBank as Bank, type StaticGeo, type Vessel } from "./api";
 import MapView from "./components/MapView";
 import QuestionBank from "./components/QuestionBank";
 import Ledger from "./components/Ledger";
@@ -12,6 +12,7 @@ interface Turn {
   query: string;
   text: string;
   events: AgentEvent[];
+  early?: EarlyVerdict; // the engine's decision, shown while the text is still being written
   result: AskResult | null;
   error: string | null;
   busy: boolean;
@@ -46,6 +47,7 @@ export default function App() {
   const [vessel, setVessel] = useState<Vessel>(() => (localStorage.getItem("vessel") as Vessel) || "traditional");
   const [query, setQuery] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [memory, setMemory] = useState<Memory | null>(null); // so that "and on Sunday?" works
   const [bank, setBank] = useState<Bank | null>(null);
   const [showBank, setShowBank] = useState(false);
   const abort = useRef<AbortController | null>(null);
@@ -88,7 +90,7 @@ export default function App() {
   const modelDown = down.includes("*") || down.includes(MODEL_HOST) || !!latest?.plan.model_unavailable;
   const dataDown = down.some((h) => h !== MODEL_HOST);
 
-  async function submit(q: string) {
+  async function submit(q: string, fresh = false) {
     const text = q.trim();
     if (!text || busy) return;
     if (apiDown) {
@@ -103,12 +105,13 @@ export default function App() {
     abort.current = new AbortController();
     try {
       await askStream(
-        { query: text, vessel },
+        { query: text, vessel, memory: fresh ? null : memory },
         {
           onAgent: (ev) => upd((t) => ({ ...t, events: [...t.events, ev] })),
+          onVerdict: (v) => upd((t) => ({ ...t, early: v })),
           onChunk: (c) => upd((t) => ({ ...t, text: t.text + c })),
           onReset: () => upd((t) => ({ ...t, text: "" })),
-          onResult: (r) => upd((t) => ({ ...t, result: r, text: r.answer.text })),
+          onResult: (r) => { setMemory(r.memory); upd((t) => ({ ...t, result: r, text: r.answer.text })); },
           onError: (m) => upd((t) => ({ ...t, error: m })),
         },
         abort.current.signal,
@@ -118,6 +121,13 @@ export default function App() {
     } finally {
       upd((t) => ({ ...t, busy: false }));
     }
+  }
+
+  function startAgain() {
+    abort.current?.abort();
+    setTurns([]);
+    setMemory(null);
+    setShowBank(false);
   }
 
   return (
@@ -147,7 +157,7 @@ export default function App() {
             )}
             <label className="vessel">
               boat
-              <select value={vessel} onChange={(e) => setVessel(e.target.value as Vessel)}>
+              <select value={vessel} onChange={(e) => { setVessel(e.target.value as Vessel); setMemory((m) => m && { ...m, vessel: null }); }}>
                 <option value="traditional">traditional (&lt;12 m)</option>
                 <option value="motorised">motorised (12–20 m)</option>
                 <option value="mechanised">mechanised (&gt;20 m)</option>
@@ -162,7 +172,7 @@ export default function App() {
               bank={bank}
               disabled={busy}
               onClose={() => setShowBank(false)}
-              onAsk={(q) => { setShowBank(false); submit(q); }}
+              onAsk={(q) => { setShowBank(false); submit(q, true); }}
             />
           )}
           {!showBank && turns.length === 0 && (
@@ -173,19 +183,24 @@ export default function App() {
               ))}
             </div>
           )}
-          {!showBank && turns.map((t) => (
+          {!showBank && turns.map((t) => {
+            const decided = t.result ?? t.early;
+            return (
             <div key={t.id} className="turn">
               <div className="q">{t.query}</div>
+              {!!t.result?.plan.carried.length && (
+                <div className="carried muted">from your earlier question: {t.result.plan.carried.join(" · ")}</div>
+              )}
               <AgentTrace events={t.events} busy={t.busy && !t.result} />
-              {t.result?.verdict && <VerdictCard v={t.result.verdict} window={t.result.window} />}
+              {decided?.verdict && <VerdictCard v={decided.verdict} window={decided.window} />}
               {t.result?.plan.model_unavailable && (
                 <div className="banner degraded">
                   <b>Language model unreachable.</b> This answer was planned and written without it, from fixed templates. The verdict comes from the safety engine as always, and every number is checked against the ledger.
                 </div>
               )}
-              {t.result?.degradation.length ? (
+              {decided?.degradation.length ? (
                 <div className="banner degraded">
-                  <b>Some data is not current:</b> {t.result.degradation.join("; ")}
+                  <b>Some data is not current:</b> {decided.degradation.join("; ")}
                 </div>
               ) : null}
               <div className={`a ${t.result ? "final" : "streaming"}`} lang={t.result?.answer.language}>
@@ -206,10 +221,17 @@ export default function App() {
               )}
               {t.error && <div className="banner error">{t.error}</div>}
             </div>
-          ))}
+            );
+          })}
           <div ref={bottom} />
         </div>
 
+        {turns.length > 0 && !showBank && (
+          <div className="convo muted">
+            <span>{memory ? "You can go on from here: “and in the evening?”, “what about Veraval?”, “why?”" : ""}</span>
+            <button type="button" onClick={startAgain}>New conversation</button>
+          </div>
+        )}
         <form className="ask" onSubmit={(e) => { e.preventDefault(); submit(query); }}>
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Is it safe off Kochi tomorrow morning? · நாளை கடலுக்கு போகலாமா? · कल समुद्र में जाना सुरक्षित है?" disabled={busy} autoFocus />
           <button type="submit" disabled={busy || !query.trim()}>{busy ? "…" : "Ask"}</button>

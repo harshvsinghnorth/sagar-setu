@@ -20,6 +20,7 @@ from typing import Annotated, Any, TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from marine.agents import specialists
+from marine.agents.conversation import Memory, remember
 from marine.agents.llm import LLM, LLMUnavailable, get_llm
 from marine.agents.planner import Intent, Plan, make_plan, tasks_for
 from marine.agents.synthesis import (
@@ -47,6 +48,9 @@ class State(TypedDict, total=False):
     llm: Any  # LLM | None — not serialised; per-request object
     ctx: Any  # ToolContext (holds the ledger)
     on_chunk: Any  # async callback for streamed answer text
+    on_verdict: Any  # async callback(verdict, brief), before the text is written
+    before: Any  # Memory | None: what the conversation was about, sent by the page
+    memory: Memory  # what it is about now, for the page to send with the next question
     plan: Plan
     ocean: specialists.OceanFinding | None
     geo: specialists.GeoFinding | None
@@ -67,7 +71,9 @@ def _ev(node: str, status: str, t0: float, detail: str = "") -> Event:
 
 async def plan_node(state: State) -> dict:
     t0 = time.perf_counter()
-    plan = await make_plan(state["query"], state.get("llm"))
+    before = state.get("before")
+    plan = await make_plan(state["query"], state.get("llm"), before=before)
+    memory = remember(plan, state["query"], before)  # what was said, not the settings below
     # Request-level overrides from the interface: the vessel class chosen at onboarding, and
     # a GPS position / heading / speed when the device supplies them. They fill gaps the
     # question left; an explicit value in the question still wins for heading and speed.
@@ -78,7 +84,8 @@ async def plan_node(state: State) -> dict:
         plan.heading_deg = ov["heading_deg"]
     if plan.speed_kt is None and ov.get("speed_kt") is not None:
         plan.speed_kt = ov["speed_kt"]
-    if plan.location is None and ov.get("lat") is not None and ov.get("lon") is not None:
+    here = ov.get("lat") is not None and ov.get("lon") is not None
+    if here and plan.location is None and not plan.small_talk:
         plan.location = ResolvedLocation(
             name=ov.get("location_name") or f"{ov['lat']:.2f}N {ov['lon']:.2f}E",
             lat=ov["lat"],
@@ -92,7 +99,9 @@ async def plan_node(state: State) -> dict:
     detail = f"{plan.source}; intent={plan.intent}; lang={plan.language}" + (
         f"; location={plan.location.name}" if plan.location else ""
     )
-    return {"plan": plan, "events": [_ev("planner", "done", t0, detail)]}
+    if plan.carried:
+        detail += f"; from before: {', '.join(plan.carried)}"
+    return {"plan": plan, "memory": memory, "events": [_ev("planner", "done", t0, detail)]}
 
 
 def route(state: State) -> list[str]:
@@ -201,6 +210,7 @@ async def synthesis_node(state: State) -> dict:
         state.get("analytics"),
         state.get("verdict"),
     )
+    brief.question = state["query"]
     if plan.intent == Intent.CLARIFY:
         text = plan.clarify_question or "Which harbour are you asking about?"
         ans = Answer(
@@ -214,6 +224,8 @@ async def synthesis_node(state: State) -> dict:
         if state.get("on_chunk"):
             await state["on_chunk"](text)
         return {"brief": brief, "answer": ans, "events": [_ev("synthesis", "done", t0, "clarify")]}
+    if state.get("verdict") and state.get("on_verdict"):
+        await state["on_verdict"](state["verdict"], brief)
     llm: LLM | None = state.get("llm")
     ans = await synthesize(llm, brief, on_chunk=state.get("on_chunk"))
     if ans.source.startswith("template") and state.get("on_chunk"):
@@ -258,12 +270,16 @@ def _resolve_llm(llm: LLM | None | str) -> LLM | None:
     return llm
 
 
-def _initial_state(query: str, llm, ctx, on_chunk, overrides) -> State:
+def _initial_state(
+    query: str, llm, ctx, on_chunk, overrides, on_verdict=None, before=None
+) -> State:
     return {
         "query": query,
         "llm": _resolve_llm(llm),
         "ctx": ctx or ToolContext(),
         "on_chunk": on_chunk,
+        "on_verdict": on_verdict,
+        "before": before,
         "overrides": overrides or {},
         "events": [],
         "started": time.perf_counter(),
@@ -277,10 +293,11 @@ async def ask(
     ctx: ToolContext | None = None,
     on_chunk=None,
     overrides: dict | None = None,
+    before: Memory | None = None,
 ) -> State:
     """Run one question end to end. `llm="auto"` picks the configured provider; `None` means
-    deterministic-only (templates)."""
-    state = _initial_state(query, llm, ctx, on_chunk, overrides)
+    deterministic-only (templates). `before` is the `memory` of the last answer, for a follow-up."""
+    state = _initial_state(query, llm, ctx, on_chunk, overrides, before=before)
     t0 = state["started"]
     out = await GRAPH.ainvoke(state)
     out["events"] = out["events"] + [_ev("total", "done", t0)]
@@ -294,11 +311,14 @@ async def ask_streaming(
     ctx: ToolContext | None = None,
     on_chunk=None,
     on_event=None,
+    on_verdict=None,
     overrides: dict | None = None,
+    before: Memory | None = None,
 ) -> State:
     """Like `ask`, but calls `on_event(event)` as each node finishes, so an API can stream
-    agent progress before the answer exists. Returns the final state."""
-    state = _initial_state(query, llm, ctx, on_chunk, overrides)
+    agent progress before the answer exists, and `on_verdict(verdict, brief)` once the engine
+    has decided. Returns the final state."""
+    state = _initial_state(query, llm, ctx, on_chunk, overrides, on_verdict, before)
     t0 = state["started"]
     final: State = dict(state)  # type: ignore[assignment]
     async for update in GRAPH.astream(state, stream_mode="updates"):

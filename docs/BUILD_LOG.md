@@ -1622,6 +1622,10 @@ is the summary; the steps after it hold the details.
 | 52 | Offline, stopped using another harbour's forecast from far away | done |
 | 53 | Added thunder reported by coastal airports | done |
 | 54 | "Now" and "today" are answered for today, not tomorrow | done |
+| 55 | Full check of the project: eleven faults found and fixed | done |
+| 56 | INCOIS sea warnings count in the verdict | done |
+| 57 | Faster replies when a model or a source is slow | done |
+| 58 | Follow-up questions: the assistant remembers the conversation | done |
 
 ## The three ideas, in plain words
 
@@ -1669,7 +1673,7 @@ wind found further from land.
   web pages inside it, plus a small tracking part that checks the saved border line on the phone
   with no internet. Android Studio is already on the laptop. Before starting: change the "no native
   mobile app" rule in `CLAUDE.md`, and find an Android phone to test on.
-- **Suggested, not decided:** online hosting so that phones can open the app, and follow-up questions.
+- **Suggested, not decided:** online hosting so that phones can open the app, and the yearly fishing-ban dates.
 
 ## The steps in detail
 
@@ -2019,3 +2023,110 @@ the level changed.
 
 479 tests pass (398 before), lint and type check clean. The offline question bank still understands all 44
 questions. Seven replies by the real model in four languages, none rejected, every level right. Checked in the browser.
+
+### Step 57 · Faster replies when something is slow (2026-12-27)
+
+**What was slow, measured:**
+
+| | Seconds |
+|---|---|
+| Main Gemini model, first word (11 replies) | 5.4 to 19.3, and one refusal |
+| Two backup models, first word | mostly 0.4 to 1.4 |
+| One call to a backup model | nothing for 30 s; the next call to it took 1 s |
+| NOAA plankton data | an error after 2 to 16 s |
+| Reading the security certificates | 1.2 to 1.5 for **every** model call, and the whole server stood still meanwhile |
+
+A question waits for the model twice, to plan and to write, so a 20 s limit could mean 40 s. A slow model was
+never given up for a quicker one.
+
+**What changed:**
+
+1. **The first model to talk answers.** After 2.5 s of silence the other models are asked too. The winner is asked
+   first for the next 5 minutes. If only one model is left, it is asked a second time.
+2. **No word from any model in 12 s:** the reply is written without it, and that question does not wait again. A
+   reply that stops halfway is given up after 3 s.
+3. **The verdict card appears as soon as the engine has decided**, with its warnings about old or missing data. The
+   text follows. The engine never needed the model, so nobody should wait for the model to see the verdict.
+4. **Certificates are read once.**
+5. **A time limit now covers the whole fetch.** The library counted connecting and reading separately, so "6 s" for
+   NOAA took 9.5 s. Sources with the plain 2 s limit get 2 s per step and 4 s in all: a good forecast has taken
+   2.8 s. A late answer is kept for the next question.
+6. **Plankton is not a safety input:** 4 s at most, and after a failure it is left alone for 5 minutes. Safety
+   sources are still asked every time.
+
+**The model's share of one reply** (both clients run at the speeds measured today):
+
+| | Before | Now |
+|---|---|---|
+| Main model slow (9 s) | 18.8 s | 5.1 s |
+| Main model at its worst (19 s) | 38.9 s | 5.1 s |
+| Main model used up, one backup hangs | 40.0 s, and no model reply | 5.2 s |
+| Every model silent | 40.0 s | 12.0 s |
+| All healthy | 4.9 s | 4.9 s |
+| Only the main model left, slow (9 s) | 18.9 s | 18.9 s |
+
+In the browser, live: verdict after 0.4 s in English and 2.5 s in Hindi, whole reply in 3.9 to 8.5 s. The laptop
+was busy with other work at the time.
+
+**Our own choices:** 2.5 s, 12 s, 3 s, 4 s and 5 minutes.
+
+- *Caught by the tests:* Windows' clock moves in steps of about 15 ms, so a wait could end just before its limit, and
+  the first version then crashed. It no longer looks at the clock to decide.
+- *Caught by the offline question bank:* asking three models read the certificates three times, 3.7 s each with a
+  proxy set. That is how the certificate problem was found.
+- *Found on the way:* a test from Step 56 mixed the real date with the frozen one and failed from the next day on.
+  Fixed; the time-dependent tests also pass with the clock moved 7 hours to 10 days ahead.
+
+**Still slow:** the plan and the text each need one model call. The 2.4 s budget for the first word is met only by
+the verdict card.
+
+506 tests pass (479 before), lint and type check clean. Offline question bank 44 of 44.
+
+### Step 58 · Follow-up questions (2026-12-27)
+
+**The problem.** Every question started from nothing. After "Is it safe from Kochi on Tuesday?", the question
+"what about Veraval?" got no answer. Even "Kochi", in reply to our own "Which harbour?", was not understood.
+
+**How it works now:**
+
+1. **The page keeps a small note of the conversation** and sends it with the next question: the last question and
+   answer, place, date, hours, boat, course. The server stores nothing about anyone.
+2. **Plain code fills in what a message leaves out** (`agents/conversation.py`). What the new message says always wins.
+   "And in the evening?" keeps the place and the date; "what about Veraval?" keeps the date and the hours.
+3. **The model is asked only when a word is unknown to us**, and only for what the new message says. It never fills in
+   the place or the day.
+4. **The page shows what was carried over**, for example "from your earlier question: Kochi · Mon 28 Dec". There is a
+   "New conversation" button. After 3 hours the note is ignored (our own choice).
+5. **The writing model is now told what was asked.** Before, it never saw the question. Follow-up replies are short,
+   but keep the verdict, its cause, official warnings, and any old or missing data.
+
+It works in English, Hindi (also in Latin letters), Tamil and Malayalam. Ordinary follow-ups need no model to understand.
+
+**The rules still hold:**
+
+- **No verdict is remembered.** Every follow-up fetches the data and runs the engine again.
+- **"So I can go then?" always goes to the engine**, even if the model takes it for small talk.
+- **An unknown town is asked about, and the old town is forgotten.** After "what about Atlantis?", "and on Friday?" asks
+  for the harbour. It does not answer for Kochi.
+- **The model does not see the numbers of the last answer**, so it cannot repeat them in an explanation.
+- "Tomorrow" is remembered as a date, so it stays the same day after midnight.
+
+**Found by reading real conversations, and fixed:**
+
+- After "any cyclone?", the question "what about Veraval?" lost the verdict. Once someone has asked whether to go, a new
+  place, day, boat or course always gets a verdict.
+- "What does caution mean?" drifted into the state of the sea at Beypore. Explanations are now general, and use our own
+  meaning of the word.
+- The model wrote "between 17:00 and 17:00", and called Monday "today". It is now given the hours in words and the day as
+  "tomorrow, not today". A repeated hour is refused.
+- "Regarding your question about storms", when nobody had asked. That rule is now sent only when it applies.
+- "Saturday or Sunday?" was answered for the first day only. It is now asked back.
+
+**Measured live:** follow-ups our own code understands mostly took 1.2 to 3.5 s in all, against 6 to 9 s for a first
+question. One took 6.3 s.
+
+**Still open:** the checks on the text cover numbers and verdict words. Except for the repeated hour, a wrong clock time
+in the text is not caught; the verdict card always shows the right one.
+
+550 tests pass (506 before), lint and type check clean. Offline question bank 44 of 44. Conversations with the real
+model in four languages, and checked in the browser.

@@ -10,7 +10,9 @@ does not trip it — that is per-request trouble, not "the network is gone".
 
 from __future__ import annotations
 
+import ssl
 import time
+from functools import lru_cache
 
 import httpx
 
@@ -20,6 +22,13 @@ BREAKER_S = 60.0
 CONNECT_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout, httpx.ProxyError)
 
 _down: dict[str, tuple[float, str]] = {}  # host -> (monotonic time it was marked, error name)
+
+
+@lru_cache(maxsize=1)
+def tls() -> ssl.SSLContext:
+    """The security certificates, read once. A client that is not given them reads them again: 1.2
+    to 1.5 s on a busy laptop, in which the whole server stands still (measured 2026-12-27)."""
+    return httpx.create_ssl_context()
 
 
 def host_of(url: str) -> str:
