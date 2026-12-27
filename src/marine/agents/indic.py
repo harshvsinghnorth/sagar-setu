@@ -167,7 +167,12 @@ KEYWORDS: dict[Intent, tuple[str, ...]] = {
         "ഒഴുക്ക്",
         "മൂടൽമഞ്ഞ്",
         "കടൽ എങ്ങനെ",
-        # a cyclone, a storm, lightning
+        # a cyclone, a storm, lightning, an official warning
+        "எச்சரிக்கை",
+        "கள்ளக்கடல்",
+        "चेतावनी",
+        "മുന്നറിയിപ്പ്",
+        "കള്ളക്കടൽ",
         "புயல்",
         "சூறாவளி",
         "மின்னல்",

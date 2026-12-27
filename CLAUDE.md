@@ -178,6 +178,7 @@ Never having looked further out is not GO.
 | Lightning proximity | none < 50 km | 50–100 km closing | any strike < 50 km |
 | Cyclone cone of uncertainty | no intersect | intersect 72–120 h | intersect < 48 h |
 | Visibility | > 5 km | 2 – 5 km | < 2 km |
+| INCOIS sea warning (high wave, swell surge, current) | none, or WATCH | ALERT | WARNING |
 
 **Worst-of wins. Never average.** One do-not-sail parameter makes the whole verdict
 do-not-sail, however benign the others look. Averaging across six parameters is how you

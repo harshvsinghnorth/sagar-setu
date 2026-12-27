@@ -1978,3 +1978,44 @@ all three. The brief now says outright that there is no verdict, and none of the
 
 398 tests pass (310 before), lint and type check clean. The offline question bank still understands all
 44 questions that need no model. Checked in the browser.
+
+### Step 56 · INCOIS's official sea warnings now count in the verdict (2026-12-26)
+
+INCOIS publishes high wave, swell surge (Kallakkadal) and ocean current warnings for each coastal district.
+The app did not read them. It does now, free and without a key, and the engine has an eighth parameter:
+
+| INCOIS says | Verdict |
+|---|---|
+| WATCH | Shown, verdict unchanged. INCOIS's own words: "no immediate action is required" |
+| ALERT | At least CAUTION |
+| WARNING | DO NOT SAIL |
+
+These levels are **our own rule**, agreed with the project owner. It can only make a verdict stricter.
+
+**Why it matters.** On 19 and 20 August 2026 INCOIS had a swell surge warning out for Kerala, and wrote "Small
+vessels not to ply nearshore" ([notice of 19 August](https://incois.gov.in/documents/Reports/News/news_18082026_20260818203840.pdf)).
+For the same mornings our own numbers gave Kochi CAUTION: 1.6 to 1.7 m waves, under the 2 m limit. A long swell
+is dangerous at the shore and hardly shows in wave height.
+
+**Whose warning is it?** INCOIS's page also publishes the exact shapes of the 89 areas it warns for. A harbour is
+matched by its position, not by comparing spellings (our list still says Junagadh where INCOIS says Gir Somnath).
+Within 10 km of the next area, both count. All 1,244 places in our list match one, except three uninhabited reefs
+off Lakshadweep.
+
+**What cannot be read is said.** A changed format, an unknown level or area, a list more than 2 days old, or one of
+the three kinds not answering is reported as "not checked", never as "no warning". Offline, a copy up to 12 h old
+is used. Beyond the 2 days INCOIS covers, the answer says none can exist yet.
+
+"Is there any warning for Kochi?" is now understood in English, Tamil, Hindi and Malayalam, also without the
+model, and answered first.
+
+- *Found while building:* the real model put a Russian word into a Tamil reply. Any foreign script is now rejected.
+- *Found while building:* one older test failed every evening after 19:03, because it mixed the frozen test
+  clock with the real one. Fixed. No test can reach a real server any more.
+- **The new Tamil, Hindi and Malayalam wording needs a native speaker's check.**
+
+**Not proven yet:** only WATCH was in force on the day, so ALERT and WARNING were tested on the same rows with
+the level changed.
+
+479 tests pass (398 before), lint and type check clean. The offline question bank still understands all 44
+questions. Seven replies by the real model in four languages, none rejected, every level right. Checked in the browser.

@@ -158,6 +158,27 @@ GET https://aviationweather.gov/api/data/metar?format=json&hours=2&bbox=5.5,66.5
 - `date=YYYYMMDD_HHMM` reaches back 30 days. Older reports: Iowa State's archive,
   `mesonet.agron.iastate.edu/cgi-bin/request/asos.py`; ask for one station at a time.
 
+### INCOIS sea warnings: high wave, swell surge, ocean current (no key, built 2026-12-26: `sources/incois_warnings.py`)
+
+```
+GET https://sarat.incois.gov.in/incoismobileappdata/rest/incois/hwassalatestdata      # high wave + swell surge
+GET https://samudra.incois.gov.in/incoismobileappdata/rest/incois/currentslatestdata  # ocean currents
+GET https://samudra.incois.gov.in/incoismobileappdata/rest/incois/districtpolygons    # the 89 areas, 7 MB
+```
+
+- The addresses behind INCOIS's own warning map, `incois.gov.in/site/services/hwa.jsp`. Undocumented, and
+  no terms of reuse were found: ask INCOIS before any public launch.
+- The answer comes with **HTTP 202**, not 200. 0.6 to 0.9 s, 12 KB each.
+- `HWAJson`, `SSAJson` and `CurrentsJson` are JSON inside a string. Row fields used: `District`, `STATE`,
+  `Alert` ("SWELL SURGE WATCH"), `Message` (the period in IST and the range of values, as text).
+- Issue dates: `LatestHWADate`, `LatestSSADate`, `LatestCurrentsDate`. The high-wave date moved from 25 to 26
+  December with an empty list on both days, so an empty list with a fresh date means "none in force". The
+  currents date is one day behind its own rows.
+- Levels: INCOIS's page looks for WARNING, then ALERT, then WATCH in `Alert`, and so do we. Only WATCH was in
+  force when this was built. INCOIS's numeric limits for the levels were not found.
+- Areas: `scripts/warning_areas.py` saves the shapes to `data/static/incois_warning_areas.geojson`, simplified
+  to about 500 m (107 KB). They reach about 50 km out to sea.
+
 ### Also checked
 
 | Source | Result |

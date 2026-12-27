@@ -164,6 +164,7 @@ GAPS = {
         "lightning_strikes": "மின்னல் விழுந்த இடங்களின் தரவு",
         "lightning_warnings": "அதிகாரப்பூர்வ மின்னல் எச்சரிக்கைகள்",
         "airport_thunder": "விமான நிலையங்களின் இடி அறிக்கைகள்",
+        "sea_warnings": "INCOIS-இன் அதிகாரப்பூர்வ கடல் எச்சரிக்கைகள்",
         "lightning": "மின்னல்",
         "cyclone": "புயல்",
         "chlorophyll": "பச்சையம்",
@@ -176,6 +177,7 @@ GAPS = {
         "lightning_strikes": "बिजली गिरने की जगहों का डेटा",
         "lightning_warnings": "आधिकारिक बिजली चेतावनियाँ",
         "airport_thunder": "हवाई अड्डों से गरज की ख़बरें",
+        "sea_warnings": "INCOIS की आधिकारिक समुद्री चेतावनियाँ",
         "lightning": "बिजली (तड़ित)",
         "cyclone": "चक्रवात",
         "chlorophyll": "क्लोरोफिल",
@@ -188,6 +190,7 @@ GAPS = {
         "lightning_strikes": "ഇടിമിന്നൽ വീണ സ്ഥലങ്ങളുടെ ഡാറ്റ",
         "lightning_warnings": "ഔദ്യോഗിക ഇടിമിന്നൽ മുന്നറിയിപ്പുകൾ",
         "airport_thunder": "വിമാനത്താവളങ്ങളിൽ നിന്നുള്ള ഇടി റിപ്പോർട്ടുകൾ",
+        "sea_warnings": "INCOIS-ന്റെ ഔദ്യോഗിക കടൽ മുന്നറിയിപ്പുകൾ",
         "lightning": "ഇടിമിന്നൽ",
         "cyclone": "ചുഴലിക്കാറ്റ്",
         "chlorophyll": "ക്ലോറോഫിൽ",
@@ -201,6 +204,7 @@ SOURCES = {  # degraded source → what it supplies, in words
         "incois/pfz": "மீன்பிடி மண்டலம்",
         "gdacs": "புயல் தகவல்",
         "sachet": "மின்னல் எச்சரிக்கை",
+        "sea_warnings": "INCOIS கடல் எச்சரிக்கை",
         "chl": "பச்சையம்",
         "argo": "கடல் வெப்பநிலை",
     },
@@ -210,6 +214,7 @@ SOURCES = {  # degraded source → what it supplies, in words
         "incois/pfz": "मछली क्षेत्र",
         "gdacs": "चक्रवात जानकारी",
         "sachet": "बिजली चेतावनी",
+        "sea_warnings": "INCOIS समुद्री चेतावनी",
         "chl": "क्लोरोफिल",
         "argo": "समुद्र का तापमान",
     },
@@ -219,6 +224,7 @@ SOURCES = {  # degraded source → what it supplies, in words
         "incois/pfz": "മത്സ്യ മേഖല",
         "gdacs": "ചുഴലിക്കാറ്റ് വിവരം",
         "sachet": "ഇടിമിന്നൽ മുന്നറിയിപ്പ്",
+        "sea_warnings": "INCOIS കടൽ മുന്നറിയിപ്പ്",
         "chl": "ക്ലോറോഫിൽ",
         "argo": "കടൽ താപനില",
     },
@@ -713,6 +719,80 @@ _HAZARD = [
         ),
     ),
 ]
+# -- INCOIS sea warnings (tools/hazards.py, risk/rules.py) ----------------------------------
+
+# The English level stays in brackets, as in INCOIS's own notices: the three words are easily
+# mixed up in translation, and only one of them means "do not go".
+W: dict[str, dict[str, str]] = {
+    "ta": {
+        "high wave": "உயர் அலை",
+        "swell surge": "கள்ளக்கடல் (swell surge)",
+        "ocean current": "கடல் நீரோட்டம்",
+        "WATCH": "கண்காணிப்பு (WATCH)",
+        "ALERT": "விழிப்பு (ALERT)",
+        "WARNING": "எச்சரிக்கை (WARNING)",
+        "none": "கடல் எச்சரிக்கை சரிபார்ப்பு: இந்த நேரத்துக்கு இந்தக் கரைக்கு INCOIS உயர் அலை, கள்ளக்கடல், நீரோட்ட எச்சரிக்கை எதுவும் வெளியிடவில்லை",
+        "later": "கடல் எச்சரிக்கை சரிபார்ப்பு: INCOIS சுமார் {n} நாட்களுக்கு முன்புதான் எச்சரிக்கை வெளியிடும்; இந்த நேரத்துக்கு இன்னும் எதுவும் இருக்க முடியாது",
+        "line": "கடல் எச்சரிக்கை சரிபார்ப்பு: {area} பகுதிக்கு INCOIS {kind} {level}",
+        "speed": ", நீரோட்டம் {v} m/s வரை",
+        "waves": ", அலை {v} {m_} வரை",
+        "swell": ", நீள் அலை {v} {m_} வரை",
+        "period": ", அலை இடைவெளி {v} {s_} வரை",
+        "from": ", {t} முதல்",
+        "until": ", {t} வரை",
+        "watch_tail": "; இப்போது நடவடிக்கை தேவையில்லை, மீண்டும் சரிபார்க்கவும் என்று INCOIS கூறுகிறது",
+        "reason": "{area} பகுதிக்கு INCOIS {kind} {level}",
+    },
+    "hi": {
+        "high wave": "ऊँची लहरों की",
+        "swell surge": "स्वेल सर्ज (अचानक उठती लंबी लहरों) की",
+        "ocean current": "तेज़ समुद्री धारा की",
+        "WATCH": "निगरानी सूचना (WATCH)",
+        "ALERT": "सतर्कता सूचना (ALERT)",
+        "WARNING": "चेतावनी (WARNING)",
+        "none": "समुद्री चेतावनी जाँच: इस समय के लिए इस तट पर INCOIS की ऊँची लहर, स्वेल सर्ज या समुद्री धारा की कोई चेतावनी नहीं है",
+        "later": "समुद्री चेतावनी जाँच: INCOIS लगभग {n} दिन पहले ही चेतावनी जारी करता है; इस समय के लिए अभी कोई नहीं हो सकती",
+        "line": "समुद्री चेतावनी जाँच: {area} के लिए INCOIS की {kind} {level}",
+        "speed": ", धारा {v} m/s तक",
+        "waves": ", लहरें {v} {m_} तक",
+        "swell": ", स्वेल {v} {m_} तक",
+        "period": ", लहर अंतराल {v} {s_} तक",
+        "from": ", {t} से",
+        "until": ", {t} तक",
+        "watch_tail": "; INCOIS के अनुसार अभी कोई कदम ज़रूरी नहीं, बस फिर से जाँच लें",
+        "reason": "{area} के लिए INCOIS की {kind} {level}",
+    },
+    "ml": {
+        "high wave": "ഉയർന്ന തിരമാല",
+        "swell surge": "കള്ളക്കടൽ (swell surge)",
+        "ocean current": "കടൽ ഒഴുക്ക്",
+        "WATCH": "നിരീക്ഷണ അറിയിപ്പ് (WATCH)",
+        "ALERT": "ജാഗ്രതാ അറിയിപ്പ് (ALERT)",
+        "WARNING": "മുന്നറിയിപ്പ് (WARNING)",
+        "none": "കടൽ മുന്നറിയിപ്പ് പരിശോധന: ഈ സമയത്തേക്ക് ഈ തീരത്തിന് INCOIS ഉയർന്ന തിരമാല, കള്ളക്കടൽ, കടൽ ഒഴുക്ക് മുന്നറിയിപ്പ് ഒന്നും നൽകിയിട്ടില്ല",
+        "later": "കടൽ മുന്നറിയിപ്പ് പരിശോധന: INCOIS ഏകദേശം {n} ദിവസം മുമ്പ് മാത്രമേ മുന്നറിയിപ്പ് നൽകൂ; ഈ സമയത്തേക്ക് ഇതുവരെ ഒന്നും ഉണ്ടാകില്ല",
+        "line": "കടൽ മുന്നറിയിപ്പ് പരിശോധന: {area} പ്രദേശത്തിന് INCOIS {kind} {level}",
+        "speed": ", ഒഴുക്ക് {v} m/s വരെ",
+        "waves": ", തിര {v} {m_} വരെ",
+        "swell": ", ഓളത്തിര {v} {m_} വരെ",
+        "period": ", തിര ഇടവേള {v} {s_} വരെ",
+        "from": ", {t} മുതൽ",
+        "until": ", {t} വരെ",
+        "watch_tail": "; ഇപ്പോൾ നടപടി ആവശ്യമില്ല, വീണ്ടും പരിശോധിക്കുക എന്ന് INCOIS പറയുന്നു",
+        "reason": "{area} പ്രദേശത്തിന് INCOIS {kind} {level}",
+    },
+}
+_KIND = r"INCOIS (?P<kind>high wave|swell surge|ocean current) (?P<level>WATCH|ALERT|WARNING)"
+_AT = r"\d\d:\d\d IST \d+ \w+"
+_SEA_WARNING = re.compile(
+    rf"^sea warning check: {_KIND} for (?P<area>.+?)(?:, current up to (?P<speed>{_NUM}) m/s)?"
+    rf"(?:, waves up to (?P<waves>{_NUM}) m)?(?:, swell up to (?P<swell>{_NUM}) m)?"
+    rf"(?:, period up to (?P<period>{_NUM}) s)?"
+    rf"(?:, from (?P<from>{_AT}))?(?:, until (?P<until>{_AT}))?(?P<tail>; INCOIS asks .+)?$"
+)
+_SEA_LATER = re.compile(r"^sea warning check: INCOIS warns about (?P<n>\d+) days ahead")
+_R_SEA = re.compile(rf"^{_KIND} for (?P<area>.+)$")
+
 _R_NOFC = re.compile(
     r"^no forecast for this place: the weather service could not be reached"
     rf"(?:, and the nearest saved copy is for (?P<place>.+?), (?P<d>{_NUM}) km away, too far to use)?$"
@@ -799,6 +879,7 @@ class Localizer:
         self.u = UNITS[lang]
         self.h = H[lang]
         self.p = P[lang]
+        self.w = W[lang]
 
     def hazard(self, line: str) -> str:
         for key, rx in _HAZARD:
@@ -811,7 +892,26 @@ class Localizer:
             if key in ("c_clear", "c_passed", "c_hours", "c_now") and d:
                 out += self.h["track"].format(d=d, km=self.unit("km"))
             return out
-        return line
+        return self.sea_warning(line)
+
+    def sea_warning(self, line: str) -> str:
+        if line.startswith("sea warning check: INCOIS has no "):
+            return self.w["none"]
+        if m := _SEA_LATER.match(line):
+            return self.w["later"].format(n=m["n"])
+        m = _SEA_WARNING.match(line)
+        if not m:
+            return line
+        out = self.w["line"].format(
+            area=m["area"], kind=self.w[m["kind"]], level=self.w[m["level"]]
+        )
+        for key in ("speed", "waves", "swell", "period"):
+            if m[key]:
+                out += self.w[key].format(v=m[key], m_=self.unit("m"), s_=self.unit("s"))
+        for key in ("from", "until"):
+            if m[key]:
+                out += self.w[key].format(t=m[key])
+        return out + (self.w["watch_tail"] if m["tail"] else "")
 
     def unit(self, u: str) -> str:
         return self.u.get(u, u)
@@ -922,6 +1022,11 @@ class Localizer:
         if m:
             return self.h["r_near"].format(d=m["d"], c=m["c"], km=self.unit("km")) + (
                 m["who"] or ""
+            )
+        m = _R_SEA.match(line)
+        if m:
+            return self.w["reason"].format(
+                area=m["area"], kind=self.w[m["kind"]], level=self.w[m["level"]]
             )
         m = _R_STORM.match(line)
         if m:

@@ -1,7 +1,7 @@
-"""Cyclone and lightning checks for a point and a sailing window.
+"""Cyclone, lightning and official sea-warning checks for a point and a sailing window.
 
 Fetches the feeds concurrently (GDACS tropical cyclones, NDMA SACHET warnings, thunder reported
-by airports), works out what they mean for the point with the pure geometry in
+by airports, INCOIS sea warnings), works out what they mean for the point with the pure geometry in
 `marine.geo.hazards`, and writes every number to the ledger. The risk engine reads those
 observations back; nothing here decides safety, and no model is involved.
 
@@ -17,6 +17,11 @@ What each ledger variable means:
 - lightning_warning_distance_km  distance to the nearest warned area; 0 = it covers the point
 - airport_reports_nearby      airports within REPORT_WITHIN_KM that reported in the last hour
 - airport_thunder_distance_km distance to the nearest of them that reported thunder
+- sea_warnings_in_force       INCOIS sea warnings of any level in force for this coast in the
+                              window (proof that all three kinds were checked)
+- sea_warning_level           the level of one of them: 1 watch, 2 alert, 3 warning
+- warned_wave_height, warned_wave_period, warned_current_speed
+                              the highest values INCOIS names in it, not values of ours
 
 The airport check runs only for a window that starts soon. Thunder makes the verdict stricter;
 its absence is written to the ledger but never to the answer, because an airport cannot speak for
@@ -27,15 +32,20 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 
 from pydantic import BaseModel, Field
 
 from marine.geo.geodesy import haversine_km
 from marine.geo.hazards import cyclone_threat, nearest_lightning_warning, nearest_thunder
+from marine.geo.warning_areas import areas_at, known_areas
 from marine.ledger import Observation
-from marine.risk.thresholds import LIGHTNING_WARNING_CAUTION_KM, THUNDER_AHEAD_H
-from marine.sources import gdacs, metar, sachet
+from marine.risk.thresholds import (
+    LIGHTNING_WARNING_CAUTION_KM,
+    SEA_WARNING_LEVELS,
+    THUNDER_AHEAD_H,
+)
+from marine.sources import gdacs, incois_warnings, metar, sachet
 from marine.sources.base import CONFIDENCE, FetchOutcome, SourceUnavailable
 from marine.tools.context import ToolContext
 
@@ -59,6 +69,7 @@ class HazardResult(BaseModel):
     lines: list[str] = Field(default_factory=list)  # fixed-format lines for the brief
     cyclone_checked: bool = False
     lightning_checked: bool = False
+    sea_warnings_checked: bool = False
     observations: list[Observation] = Field(default_factory=list)
 
 
@@ -325,10 +336,132 @@ async def _airport_thunder(ctx: ToolContext, q: HazardQuery, res: HazardResult) 
     res.observations += ctx.ledger.extend(out)
 
 
+def _sea_warning_line(n: incois_warnings.SeaNotice, start: datetime) -> str:
+    """Fixed wording; agents/localize.py matches it."""
+
+    def at(t: datetime) -> str:
+        t = t.astimezone(incois_warnings.IST)
+        return f"{t:%H:%M} IST {t.day} {t:%b}"
+
+    line = f"sea warning check: INCOIS {n.kind} {n.level} for {n.district.title()}"
+    if n.speed_ms is not None:
+        line += f", current up to {n.speed_ms:g} m/s"
+    if n.height_m is not None:
+        what = "swell" if n.kind == "swell surge" else "waves"
+        line += f", {what} up to {n.height_m:g} m"
+    if n.period_s is not None:
+        line += f", period up to {n.period_s:g} s"
+    if n.start and n.end:
+        line += (f", from {at(n.start)}" if n.start > start else "") + f", until {at(n.end)}"
+    if n.level == "WATCH":
+        line += "; INCOIS asks for no action yet, only to check again"
+    return line
+
+
+async def _sea_warnings(ctx: ToolContext, q: HazardQuery, res: HazardResult) -> None:
+    src = incois_warnings.SOURCE_NAME
+    areas = areas_at(q.lat, q.lon)
+    if not areas:
+        ctx.ledger.add_missing(
+            "sea_warnings",
+            "INCOIS issues these for the coast and the islands; this position is too far from both",
+            [src],
+        )
+        return
+    try:
+        feed = await incois_warnings.fetch_sea_warnings()
+    except SourceUnavailable as e:
+        ctx.ledger.add_missing("sea_warnings", str(e), [src])
+        return
+    order = {a.name: i for i, a in enumerate(areas)}
+    here = [n for n in feed.notices if n.district in order]
+    # A warning we cannot read or cannot place is a gap, never "no warning".
+    gaps = [f"{kind}: {why}" for kind, why in feed.missing.items()]
+    gaps += [
+        f"a {n.kind} notice for {n.district.title()} has no readable level"
+        for n in here
+        if n.level is None
+    ]
+    states = {a.state for a in areas}
+    gaps += [
+        f"a {n.kind} notice names an unknown area, {n.district or 'no name'}"
+        for n in feed.notices
+        if n.district not in known_areas()
+        and (n.state in states or n.state not in known_areas().values())
+    ]
+    in_force = [
+        n
+        for n in here
+        if n.level and not (n.start and n.end and (n.start > q.end or n.end < q.start))
+    ]
+    out: list[Observation] = []
+    # One line per kind: the highest level, and of equals the one for this point's own area.
+    for kind in incois_warnings.PARTS:
+        same = [n for n in in_force if n.kind == kind]
+        if not same:
+            continue
+        n = max(same, key=lambda n: (SEA_WARNING_LEVELS[n.level], -order[n.district]))
+        line = _sea_warning_line(n, q.start)
+        res.lines.append(line)
+        km = areas[order[n.district]].distance_km
+        who = f"INCOIS {n.kind} {n.level} for {n.district.title()}"
+        out.append(
+            _obs(
+                "sea_warning_level",
+                float(SEA_WARNING_LEVELS[n.level]),
+                "of 3",
+                src,
+                q,
+                feed.outcome,
+                f"{who}; {line.partition(': ')[2]}",
+                km,
+            )
+        )
+        for variable, value, unit in (
+            ("warned_wave_height", n.height_m, "m"),
+            ("warned_wave_period", n.period_s, "s"),
+            ("warned_current_speed", n.speed_ms, "m/s"),
+        ):
+            if value is not None:
+                note = f"{who}; the highest value INCOIS names"
+                out.append(_obs(variable, value, unit, src, q, feed.outcome, note, km))
+    if gaps:
+        ctx.ledger.add_missing("sea_warnings", "; ".join(gaps), [src])
+    else:
+        names = ", ".join(a.name.title() for a in areas)
+        out.append(
+            _obs(
+                "sea_warnings_in_force",
+                float(len(in_force)),
+                "count",
+                src,
+                q,
+                feed.outcome,
+                f"INCOIS sea warnings in force in the window for {names}; issued "
+                f"{feed.issued:%d %b %Y}",
+                areas[0].distance_km,
+            )
+        )
+        res.sea_warnings_checked = True
+        # Issued a couple of days ahead: nothing can have been issued yet for a later window.
+        last = datetime.combine(
+            feed.issued + timedelta(days=incois_warnings.DAYS_AHEAD), time.max, incois_warnings.IST
+        )
+        if not in_force:
+            res.lines.append(
+                f"sea warning check: INCOIS warns about {incois_warnings.DAYS_AHEAD} days ahead; "
+                "none can cover this window yet"
+                if q.start > last
+                else "sea warning check: INCOIS has no high wave, swell surge or ocean current "
+                "warning for this coast in the window"
+            )
+    res.observations += ctx.ledger.extend(out)
+
+
 async def check_hazards(ctx: ToolContext, q: HazardQuery) -> HazardResult:
-    """Cyclone threat, official lightning warnings and thunder at nearby airports for the point
-    and window. A feed that cannot be reached is recorded as missing — it never becomes "no
-    threat"."""
+    """Cyclone threat, official lightning warnings, thunder at nearby airports and INCOIS's sea
+    warnings for the point and window. A feed that cannot be reached is recorded as missing —
+    it never becomes "no threat"."""
     res = HazardResult()
 
     async def guarded(fn, variable: str) -> None:
@@ -342,5 +475,6 @@ async def check_hazards(ctx: ToolContext, q: HazardQuery) -> HazardResult:
         guarded(_cyclones, "cyclone"),
         guarded(_lightning, "lightning_warnings"),
         guarded(_airport_thunder, "airport_thunder"),
+        guarded(_sea_warnings, "sea_warnings"),
     )
     return res

@@ -70,6 +70,11 @@ def lightning_status(ctx: ToolContext) -> FeedStatus:
     return _status(ctx, "lightning", "lightning_warnings_in_force", "lightning_warnings")
 
 
+def sea_warning_status(ctx: ToolContext) -> FeedStatus:
+    """Were INCOIS's sea warnings (via `check_hazards`) checked, all three kinds?"""
+    return _status(ctx, "sea warning", "sea_warnings_in_force", "sea_warnings")
+
+
 def _ids(obs) -> list[str]:
     return [o.id for o in obs]
 
@@ -126,6 +131,10 @@ def inputs_from_ledger(
     thunder = ledger.worst("airport_thunder_distance_km", start, end, higher_is_worse=False)
     if thunder:
         ev["thunder"] = [thunder.id]
+    sea_proof = ledger.series("sea_warnings_in_force", start, end)
+    sea = ledger.worst("sea_warning_level", start, end)
+    if sea or sea_proof:
+        ev["sea_warnings"] = [(sea or sea_proof[-1]).id]
     # Observed strikes, if a strike feed is ever wired in. The engine switches to them only
     # when real observations exist — never because a key is configured, which would otherwise
     # silently disable the official-warning rule below.
@@ -144,6 +153,9 @@ def inputs_from_ledger(
         lightning_warnings_checked=bool(lit_proof),
         thunder_km=thunder.value if thunder else None,
         thunder_airport=(thunder.note or "").split(" airport")[0] if thunder else None,
+        sea_warning_level=sea.value if sea else None,
+        sea_warning_text=(sea.note or "").split(";")[0] if sea else None,
+        sea_warnings_checked=bool(sea_proof),
         wave_height_m=hs.value if hs else None,
         wave_period_s=period.value if period else None,
         wind_kt=wind.value if wind else None,
@@ -234,6 +246,7 @@ def assess_sailing_risk(ctx: ToolContext, q: RiskQuery) -> RiskVerdict:
             inputs.evidence["boundary"] += _ids(cr.observations)
     cyclone_status(ctx)
     lightning_status(ctx)
+    sea_warning_status(ctx)
     no_forecast = inputs.wave_height_m is None and inputs.wind_kt is None
     if out is None:
         v = evaluate(inputs, q.vessel)
@@ -266,7 +279,7 @@ class SafetyBriefing(BaseModel):
 
 
 async def safety_briefing(ctx: ToolContext, q: RiskQuery) -> SafetyBriefing:
-    """Fan out waves/wind/visibility/sea and the cyclone and lightning-warning checks
+    """Fan out waves/wind/visibility/sea and the cyclone, lightning and sea-warning checks
     concurrently, then the deterministic verdict."""
     t0 = time.perf_counter()
     fetched, _ = await asyncio.gather(

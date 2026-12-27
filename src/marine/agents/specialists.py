@@ -52,7 +52,7 @@ class OceanFinding(BaseModel):
     missing: list[str] = Field(default_factory=list)
     disagreements: list[str] = Field(default_factory=list)
     sources: dict[str, str] = Field(default_factory=dict)
-    # Cyclone and official lightning-warning checks, as fixed-format lines (tools/hazards.py).
+    # Cyclone, lightning and sea-warning checks, as fixed-format lines (tools/hazards.py).
     hazards: list[str] = Field(default_factory=list)
 
 

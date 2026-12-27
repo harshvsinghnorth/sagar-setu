@@ -30,6 +30,7 @@ const EXAMPLES = [
 const GAP_LABELS: Record<string, string> = {
   lightning_strikes: "lightning strike locations",
   lightning_warnings: "official lightning warnings",
+  sea_warnings: "official sea warnings from INCOIS",
   cyclone: "cyclone check",
   pfz_distance_km: "fishing zones near this harbour",
 };

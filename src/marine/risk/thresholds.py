@@ -152,6 +152,14 @@ LIGHTNING_WARNING_CAUTION_KM = 50.0
 # and 3rd hour in 78 %, 48 % and 32 % of cases, against 3 % of all reports.
 THUNDER_AHEAD_H = 3.0
 
+# INCOIS's own sea warnings (high wave, swell surge, ocean current), as 1 watch, 2 alert,
+# 3 warning. OUR OWN RULE, agreed 2026-12-26, for every boat size: INCOIS's words under a watch
+# are "no immediate action is required", and under the swell surge warning of 19 August 2026
+# "Small vessels not to ply nearshore" (incois.gov.in/documents/Reports/News/
+# news_18082026_20260818203840.pdf, p. 1). What it advises under an alert was not found.
+SEA_WARNING_LEVELS = {"WATCH": 1, "ALERT": 2, "WARNING": 3}
+SEA_WARNING_BAND = Band(caution=2, no_go=3)
+
 # Open-Meteo WMO weather codes that mean thunderstorm — a convective proxy, NOT lightning data.
 THUNDERSTORM_CODES = {95, 96, 99}
 # CAPE (J/kg) above which convection is likely enough to flag caution when we have no

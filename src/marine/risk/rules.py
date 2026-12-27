@@ -19,6 +19,7 @@ from marine.risk.thresholds import (
     CAPE_CAUTION_JKG,
     CAPE_WITH_RAIN_JKG,
     LIGHTNING_WARNING_CAUTION_KM,
+    SEA_WARNING_BAND,
     TABLE_SOURCE,
     TABLES,
     THUNDERSTORM_CODES,
@@ -56,6 +57,11 @@ class RiskInputs(BaseModel):
     cyclone_hours: float | None = None
     cyclone_name: str | None = None
     cyclone_data_available: bool = False
+    # The highest INCOIS sea warning in force for this coast in the window: 1 watch, 2 alert,
+    # 3 warning (thresholds.SEA_WARNING_LEVELS). None = none in force, if they were checked.
+    sea_warning_level: float | None = None
+    sea_warning_text: str | None = None  # "INCOIS swell surge WARNING for Kollam"
+    sea_warnings_checked: bool = False  # all three kinds answered for this window
     # Convective proxies from the weather model (used only when no lightning feed).
     weather_code: int | None = None
     cape_jkg: float | None = None
@@ -462,6 +468,39 @@ def evaluate(inputs: RiskInputs, vessel: VesselClass = VesselClass.TRADITIONAL) 
                     "checked"
                 ),
                 evidence=ev.get("boundary", []),
+            )
+        )
+
+    # 8. INCOIS's own sea warnings. They can only make the verdict stricter: a watch, or none at
+    # all, leaves the other parameters to decide.
+    level = inputs.sea_warning_level
+    if level is None and not inputs.sea_warnings_checked:
+        params.append(
+            ParameterVerdict(
+                parameter="sea_warnings",
+                status="missing",
+                level=None,
+                reason="INCOIS sea warnings could not be checked",
+            )
+        )
+    else:
+        said = inputs.sea_warning_text or "INCOIS sea warning"
+        lvl = Level.GO if level is None else SEA_WARNING_BAND.level(level)
+        params.append(
+            ParameterVerdict(
+                parameter="sea_warnings",
+                status="evaluated",
+                level=lvl,
+                value=level,
+                unit="of 3",
+                caution_at=SEA_WARNING_BAND.caution,
+                no_go_at=SEA_WARNING_BAND.no_go,
+                reason="no INCOIS alert or warning issued for this coast for the window"
+                if level is None
+                else f"{said}, which does not change the verdict"
+                if lvl == Level.GO
+                else said,
+                evidence=ev.get("sea_warnings", []),
             )
         )
 

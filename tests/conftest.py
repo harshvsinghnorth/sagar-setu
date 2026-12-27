@@ -6,7 +6,7 @@ import pytest
 
 from marine import net
 from marine.config import SNAPSHOT_DIR
-from marine.sources import base, metar
+from marine.sources import base, incois_warnings, metar
 from marine.tools import windows
 
 
@@ -25,6 +25,22 @@ def _frozen_clock(monkeypatch):
     snap_day = datetime.fromisoformat(manifest["created_at"]).astimezone(UTC)
     monkeypatch.setattr(windows, "utcnow", lambda: snap_day)
     monkeypatch.setattr(metar, "_utcnow", lambda: snap_day)
+    monkeypatch.setattr(incois_warnings, "_utcnow", lambda: snap_day)
+
+
+@pytest.fixture(autouse=True)
+def _no_network(monkeypatch, tmp_path):
+    """No test reaches a real server or reads this machine's cache. A test that needs answers
+    puts its own in place (below, or in the test)."""
+
+    def refuse(request):
+        raise httpx.ConnectError("no network in tests", request=request)
+
+    monkeypatch.setattr(base, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(
+        base, "client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(refuse))
+    )
+    base._inflight.clear()
 
 
 # -- fixtures: network stub (same as test_tools) ------------------------------------------------

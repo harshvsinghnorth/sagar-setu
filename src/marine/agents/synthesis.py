@@ -68,9 +68,9 @@ class Brief(BaseModel):
     conditions: list[str] = Field(
         default_factory=list
     )  # "wave height 1.02 m (open_meteo/marine, forecast for 06:00 IST, 8 km from your point)"
-    # Cyclone and official lightning-warning checks, fixed-format lines (tools/hazards.py).
+    # Cyclone, lightning and sea-warning checks, fixed-format lines (tools/hazards.py).
     hazards: list[str] = Field(default_factory=list)
-    about_storms: bool = False  # "is there a cyclone?": the hazard lines are the answer
+    about_storms: bool = False  # "is there a cyclone / a warning?": the hazard lines answer it
     pfz: list[str] = Field(default_factory=list)
     pfz_date: str | None = None
     boundary: list[str] = Field(default_factory=list)
@@ -272,6 +272,14 @@ def build_brief(
             if verdict is not None or plan.about_storms or not any(q in h for q in ALL_CLEAR)
         ]
         nums |= {LIGHTNING_WARNING_CAUTION_KM, CAPE_CAUTION_JKG, CAPE_WITH_RAIN_JKG}
+        # The times a sea warning runs from and to, for a reply that writes the month's name in
+        # its own language (the scanner knows only the English ones).
+        nums |= {
+            float(x)
+            for h in b.hazards
+            for m in re.findall(r"(\d\d):(\d\d) IST (\d+) [A-Z][a-z]{2}", h)
+            for x in m
+        }
         b.gaps += ocean.missing
         b.gaps += [f"disagreement: {d}" for d in ocean.disagreements]
     if verdict:
@@ -407,6 +415,8 @@ ALL_CLEAR = (
     "has already passed this area",
     "no official lightning or thunderstorm warning",
     "official warnings are issued only a few hours ahead",
+    "INCOIS has no high wave",
+    "none can cover this window yet",
 )
 
 # Ledger gap variables → the words a person would use.
@@ -415,6 +425,7 @@ GAP_LABELS = {
     "lightning_strikes": "lightning strike locations",
     "lightning_warnings": "official lightning warnings",
     "airport_thunder": "thunder reports from airports",
+    "sea_warnings": "official sea warnings from INCOIS",
     "cyclone": "cyclone check",
     "pfz_distance_km": "fishing zones near this harbour",
     "offshore_conditions": "conditions further out at sea",
@@ -524,17 +535,17 @@ SYNTHESIS_SYSTEM = """You write the reply of a marine safety assistant for small
 Absolute rules:
 1. If the BRIEF has a VERDICT line, that verdict (GO / CAUTION / DO NOT SAIL) is final: begin the reply with the exact words given after "begin the reply with", and never soften it, hedge it, or add your own judgement about safety. Unless the verdict is GO, never say that any place, time or condition is safe, and when it is DO NOT SAIL never say they can or may go. If the BRIEF has NO VERDICT line, no safety assessment was made: do not write GO, CAUTION, DO NOT SAIL, safe, or unsafe anywhere in the reply — report the facts only.
 2. Use ONLY numbers that appear in the BRIEF. Do not compute, convert, round differently, or estimate any number. If a value is not in the BRIEF, do not mention one.
-3. If the BRIEF has a "degradation" section, one sentence of your reply MUST say that some data is old or from a stored copy, naming only the data the degradation section actually lists. Each line there begins with the source, which names the data: open_meteo/marine = waves and currents, open_meteo/weather = wind and weather, noaa_coastwatch/viirs_chl = chlorophyll, incois/pfz = the fishing-zone advisory, gdacs = cyclone information, ndma/sachet = lightning warnings, aviationweather/metar = airport thunder reports. Never name a source the section does not list. If it lists "data gaps", say in one short sentence what could not be checked, naming only the items listed there. If the BRIEF has NO "data gaps" section, never write that anything could not be checked, and never list what the BRIEF does not mention — a question about fishing zones is not asked about waves or wind, and their absence is not a gap.
+3. If the BRIEF has a "degradation" section, one sentence of your reply MUST say that some data is old or from a stored copy, naming only the data the degradation section actually lists. Each line there begins with the source, which names the data: open_meteo/marine = waves and currents, open_meteo/weather = wind and weather, noaa_coastwatch/viirs_chl = chlorophyll, incois/pfz = the fishing-zone advisory, gdacs = cyclone information, ndma/sachet = lightning warnings, aviationweather/metar = airport thunder reports, incois/sea_warnings = INCOIS sea warnings. Never name a source the section does not list. If it lists "data gaps", say in one short sentence what could not be checked, naming only the items listed there. If the BRIEF has NO "data gaps" section, never write that anything could not be checked, and never list what the BRIEF does not mention — a question about fishing zones is not asked about waves or wind, and their absence is not a gap.
 4. Write in {language}. Simple spoken register, as to a working fisherman, not a scientist. Short sentences. No markdown headers, no bullet symbols, at most 6 sentences unless the BRIEF has many findings.
 5. Give the practical bearing and distance for fishing zones as a fisherman would use them (compass point and km).
 6. Do not add safety tips, disclaimers or advice beyond what the BRIEF supports.
 7. Do not mention the evidence ids like obs_0012, the source names, or the word BRIEF.
 8. Keep each number with the unit the BRIEF gives it, translated correctly: kt = knots (a SPEED — wind, gusts, boat speed; never seconds), s = seconds (wave period), m = metres, km = kilometres, mg/m3 = milligrams per cubic metre. Knots in Tamil is நாட், in Hindi नॉट, in Malayalam നോട്ട്.
-9. If the BRIEF has "hazard checks", say in one or two short sentences what the cyclone check and the lightning check found, exactly as stated there (a storm's name, the office that issued a lightning warning and the airport that reported thunder may be mentioned). These lines report checks; they are not a safety judgement of their own.
+9. If the BRIEF has "hazard checks", say in one or two short sentences what the cyclone check and the lightning check found, exactly as stated there (a storm's name, the office that issued a lightning warning and the airport that reported thunder may be mentioned). If there is a "sea warning check", say what INCOIS has issued and until when, and keep its level word in English in brackets, (WATCH), (ALERT) or (WARNING): a watch is not a warning. These lines report checks; they are not a safety judgement of their own.
 10. If the BRIEF has a "places" line, two places were checked: say in one short sentence which one decides the verdict and how the other differs. The verdict is for the whole trip: never present the milder place as permission to go. "out at sea" gives the conditions at the far place, "conditions near the shore" those at the near one; do not mix them up.
 11. If the BRIEF has a route: give the legs as compass direction and km, the time, how far inside the maritime boundary it stays, and what the straight line would have meant. End with one short sentence that this is advice, not a navigation chart.
 12. If the BRIEF has an "outlook" line, say it in one short sentence.
-13. If the BRIEF says "asked about: storms", answer that first: say what the hazard checks found before anything else.
+13. If the BRIEF says "asked about: storms and warnings", answer that first: say what the hazard checks found before anything else.
 14. If the boundary line says a speed was assumed, say so: the fisherman did not give one."""
 
 
@@ -543,7 +554,7 @@ def brief_text(b: Brief) -> str:
     if b.window:
         parts.append(f"window: {b.window}")
     if b.about_storms:
-        parts.append("asked about: storms")
+        parts.append("asked about: storms and warnings")
     if b.verdict:
         parts.append(f"VERDICT: {b.verdict} (status {b.verdict_status}) for a {b.vessel} craft")
         parts.append(f"begin the reply with: {verdict_phrase(b.language, b.verdict)}")
@@ -702,14 +713,22 @@ def _contradicts(text: str, b: Brief) -> str | None:
 
 
 def _foreign_script(text: str, language: str) -> str | None:
-    """The language whose script has crept into a reply meant for `language`, if any. Letters
-    only: the danda (।) and the digits are shared between Indian scripts."""
+    """The script that has crept into a reply meant for `language`, if any. Letters only: the
+    danda (।) and the digits are shared between Indian scripts. Latin letters are always fine."""
     own = "hi" if language == "mr" else language  # Marathi is written in Devanagari too
     counts = {
         lang: sum(lo <= ord(ch) <= hi and ch.isalpha() for ch in text)
         for lang, (lo, hi) in SCRIPTS.items()
         if lang != own
     }
+    counts = {LANG_NAMES[lang]: n for lang, n in counts.items()}
+    # Seen 2026-12-26: a Russian word in the middle of a Tamil reply.
+    counts["a foreign"] = sum(
+        ch.isalpha()
+        and ord(ch) > 0x24F  # beyond the Latin letters
+        and not any(lo <= ord(ch) <= hi for lo, hi in SCRIPTS.values())
+        for ch in text
+    )
     worst = max(counts, key=counts.get)
     return worst if counts[worst] > 2 else None
 
@@ -780,7 +799,7 @@ def verify(text: str, b: Brief) -> Verification:
         # Seen 2026-12-25: the smaller fallback model answered a Tamil question in Malayalam.
         contradiction = (
             f"the reply must be written only in {LANG_NAMES.get(b.language, b.language)}, "
-            f"but it contains {LANG_NAMES[script]} script"
+            f"but it contains {script} script"
         )
     return Verification(
         ok=not bad and contradiction is None,

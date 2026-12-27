@@ -97,7 +97,8 @@ class Plan(BaseModel):
     start_hour: SkipJsonSchema[int | None] = None
     hours: SkipJsonSchema[int | None] = None
     when_problem: SkipJsonSchema[Problem | None] = None  # why that day cannot be answered
-    about_storms: SkipJsonSchema[bool] = False  # asks about a cyclone, storm or lightning
+    # asks about a cyclone, a storm, lightning or an official warning
+    about_storms: SkipJsonSchema[bool] = False
 
     @field_validator("heading_deg", mode="before")
     @classmethod
@@ -285,6 +286,10 @@ KEYWORDS: dict[Intent, tuple[str, ...]] = {
         "storm",
         "lightning",
         "thunder",
+        "warning",
+        "alert",
+        "kallakkadal",
+        "kallakadal",
     ),
 }
 
@@ -294,11 +299,14 @@ def _mentions(q: str, word: str) -> bool:
     return re.search(rf"\b{word}\b", q) is not None if word == "eez" else word in q
 
 
-# In any language the app reads: a cyclone, a storm, lightning or thunder is what is asked about.
+# In any language the app reads: a cyclone, a storm, lightning or an official warning is what is
+# asked about.
 STORM_WORDS = re.compile(
-    r"\b(?:cyclon|storm|hurricane|typhoon|depression|lightning|thunder|toofan|tufan|bijli)"
+    r"\b(?:cyclon|storm|hurricane|typhoon|depression|lightning|thunder|toofan|tufan|bijli"
+    r"|warnings?\b|alerts?\b|swell surge|kallakka?dal|chetavani)"
     r"|புயல்|சூறாவளி|மின்னல்|இடி(?:மின்|யுடன்|(?!\S))|चक्रवात|तूफ़ान|तूफान|बिजली|आँधी|आंधी"
-    r"|ചുഴലിക്കാറ്റ്|കൊടുങ്കാറ്റ്|മിന്നൽ|ഇടിമിന്നൽ",
+    r"|ചുഴലിക്കാറ്റ്|കൊടുങ്കാറ്റ്|മിന്നൽ|ഇടിമിന്നൽ"
+    r"|எச்சரிக்கை|கள்ளக்கடல்|चेतावनी|മുന്നറിയിപ്പ്|കള്ളക്കടൽ",
     re.IGNORECASE,
 )
 # Matched as whole words (see _day): a substring test read "know" as "now" → today.

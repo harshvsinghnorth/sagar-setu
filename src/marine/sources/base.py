@@ -210,6 +210,10 @@ async def try_live(url: str, ttl: timedelta, timeout_s: float | None = None) -> 
     return await asyncio.shield(task)
 
 
+# INCOIS's warning service sends its complete answer with 202 ("accepted") instead of 200.
+OK_STATUS = (200, 202)
+
+
 async def _network(url: str, now: datetime, timeout_s: float | None = None) -> FetchOutcome | str:
     skipped = net.skip_reason(url)
     if skipped:  # the host failed to connect moments ago: don't wait out another timeout
@@ -218,7 +222,7 @@ async def _network(url: str, now: datetime, timeout_s: float | None = None) -> F
     try:
         r = await client().get(url, timeout=timeout_s or settings.fetch_timeout_s)
         net.record_success(url)
-        if r.status_code == 200:
+        if r.status_code in OK_STATUS:
             payload = r.json()
             cache_write(url, payload, now)
             return FetchOutcome(payload, "live", now, round((time.perf_counter() - t0) * 1000))

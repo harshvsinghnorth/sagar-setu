@@ -227,7 +227,7 @@ async def test_lightning_warning_reaches_the_verdict_through_the_ledger(murasu_m
     assert lit.level == Level.NO_GO and lit.evidence
     # Lightning WAS checked, so no gap is recorded: official warnings are this project's
     # lightning source, and listing "no strike locations" implied it had not been checked.
-    assert not ctx.ledger.missing
+    assert {m.variable for m in ctx.ledger.missing} <= {"sea_warnings"}  # not served here
 
 
 async def test_a_configured_imd_key_cannot_disable_the_official_warning_rule(
@@ -255,7 +255,7 @@ async def test_a_feed_that_fails_is_never_read_as_no_threat(monkeypatch):
     monkeypatch.setattr(sachet, "fetch_lightning_warnings", down)
     monkeypatch.setattr(metar, "fetch_airport_reports", down)
     ctx = ToolContext()
-    s = datetime.now(UTC)
+    s = metar._utcnow()
     res = await check_hazards(
         ctx, HazardQuery(lat=KOCHI[0], lon=KOCHI[1], start=s, end=s + timedelta(hours=3))
     )
@@ -441,7 +441,7 @@ async def test_thunder_now_says_nothing_about_a_trip_much_later(thunder_evening,
     ctx = ToolContext()
     q = dict(lat=KOCHI[0], lon=KOCHI[1], start=oct20(17, 41), end=oct20(22))
     await check_hazards(ctx, HazardQuery(**q))
-    assert not ctx.ledger.missing
+    assert {m.variable for m in ctx.ledger.missing} <= {"sea_warnings"}  # not served here
     v = assess_sailing_risk(ctx, RiskQuery(**q))
     assert next(p for p in v.parameters if p.parameter == "lightning").level == Level.GO
 
