@@ -1627,6 +1627,7 @@ is the summary; the steps after it hold the details.
 | 57 | Faster replies when a model or a source is slow | done |
 | 58 | Follow-up questions: the assistant remembers the conversation | done |
 | 59 | Fishing-ban notice: when fishing is against the law, where, and for which boats | done |
+| 60 | Ready to go online: fits a small free server, phone layout, limits, security updates | done, not online yet |
 
 ## The three ideas, in plain words
 
@@ -1675,7 +1676,8 @@ wind found further from land.
   with no internet. Android Studio is already on the laptop. Before starting: change the "no native
   mobile app" rule in `CLAUDE.md`, and find an Android phone to test on.
 - **Every March:** read the new fishing-ban orders and add the year in `geo/closed_season.py` (Step 59).
-- **Suggested, not decided:** online hosting so that phones can open the app.
+- **Online hosting:** everything is prepared (Step 60). What is left is the account on Render and pressing Deploy
+  (`docs/deploy.md`).
 
 ## The steps in detail
 
@@ -2172,3 +2174,52 @@ these more than others.
 
 595 tests pass (550 before), lint and type check clean. Offline question bank 44 of 44. Checked with the real model in
 five languages and in the browser.
+
+### Step 60 · Ready to go online (2026-12-30)
+
+**The question:** can Render's free server run it? It has 512 MB of memory and **a tenth of a processor**. A copy with
+exactly these limits was run in Docker on the laptop.
+
+| | First try | Now |
+|---|---|---|
+| Page opens after waking | 38 s | 23 s |
+| First question right after waking | 17 s, **without the cyclone check** (it ran out of time) | waits for the warnings, then complete |
+| Three visitors at the same moment | 28 s each, while still waking up | 10 s each, once awake |
+| Same question again, with the AI | asked the AI again | under 1 s |
+| Memory | 134 MB | 125 MB |
+
+**What made it faster, with the same results:**
+
+1. The fishing zones (1 MB) were read again for every question. Now once for each advisory.
+2. Every route measured its distance to all 16 800 pieces of the maritime border. An index now finds the nearest one.
+3. The outline of India's sea is put together when the server is built, not after every wake-up.
+4. The page opens first; LangGraph loads behind it. A first question waits until the warnings are in.
+
+Tests compare old and new for every harbour.
+
+**Reusing the AI's words.** The data is fetched and the engine runs for every question. Only the wording is kept, for an
+hour, under the complete facts it was written from. If one number changes it is written anew.
+
+**Limits for visitors.** Past 60 questions an hour from one address, or 400 a day in all, the answer comes without the
+AI: same verdict, same numbers. Nobody is refused a verdict because of a quota; only a flood is.
+
+**Security.** 56 known problems in 6 Python packages, and 2 in the page's tools, are fixed. The server now holds 52
+packages instead of 126: the research tools stay on the laptop. One update brought in an unknown package,
+`meteorjson`. It was checked before installing: it is Trail of Bits' repaired copy of `orjson`, whose serious faults
+have no fix, and PyPI's signed record names their repository.
+
+**The page.** On a phone it has three tabs: Answer, Map, Evidence. The question box is always in reach. After asking, the
+page goes to the verdict, not to the end of the text. Data sources are credited, with a line that this is not an
+official service.
+
+- *Caught by running it:* the setting was first called `PUBLIC`, which Windows uses for a folder. The app would not have
+  started on a laptop.
+- *Caught by measuring:* the first version of the border shortcut made Paradip five times slower. Its nearest border is
+  271 km away and too many pieces stayed in.
+- *Seen in the offline question bank:* 40 of 44, because the saved fishing zones of 26 December are too old for a trip on
+  the 31st. That is our own rule. **Refresh the saved data just before an offline demo.**
+
+**Still open:** a route question asks Open-Meteo for up to 300 points, twice, of 10 000 free calls a day. Pillow 13.0.0
+has a new known problem without a fix; it is only in the research tools.
+
+615 tests pass (595 before), lint, type check and both security checks clean. Not online yet: that needs an account.

@@ -15,6 +15,7 @@ import logging
 import math
 import time
 from abc import ABC, abstractmethod
+from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
@@ -101,22 +102,45 @@ def _cache_path(url: str) -> Path:
     return CACHE_DIR / (hashlib.sha1(url.encode()).hexdigest() + ".json")
 
 
+# The latest files as they were parsed: reading 1 MB of fishing zones again for every question was
+# a third of its processor time, and the free server has a tenth of a processor. The payloads are
+# shared, so nobody may change one.
+_parsed: OrderedDict[Path, tuple[int, dict, datetime]] = OrderedDict()
+PARSED_MAX = 64
+
+
+def _keep_parsed(p: Path, payload: dict, fetched_at: datetime) -> None:
+    _parsed[p] = (p.stat().st_mtime_ns, payload, fetched_at)
+    _parsed.move_to_end(p)
+    while len(_parsed) > PARSED_MAX:
+        _parsed.popitem(last=False)
+
+
 def cache_read(url: str) -> tuple[dict, datetime] | None:
     p = _cache_path(url)
-    if not p.exists():
+    try:
+        changed = p.stat().st_mtime_ns
+    except OSError:
         return None
+    if (kept := _parsed.get(p)) and kept[0] == changed:
+        _parsed.move_to_end(p)
+        return kept[1], kept[2]
     try:
         rec = json.loads(p.read_text(encoding="utf-8"))
-        return rec["payload"], datetime.fromisoformat(rec["fetched_at"])
+        payload, fetched_at = rec["payload"], datetime.fromisoformat(rec["fetched_at"])
     except (ValueError, KeyError):
         return None
+    _keep_parsed(p, payload, fetched_at)
+    return payload, fetched_at
 
 
 def cache_write(url: str, payload: dict, fetched_at: datetime) -> None:
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    _cache_path(url).write_text(
+    p = _cache_path(url)
+    p.write_text(
         json.dumps({"fetched_at": fetched_at.isoformat(), "payload": payload}), encoding="utf-8"
     )
+    _keep_parsed(p, payload, fetched_at)
 
 
 # -- snapshot ------------------------------------------------------------------------------

@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     # FORCE_OFFLINE=1: refuse every outbound request (data sources and the model), as if the
     # wifi were off — for rehearsing the offline demo. Cache and snapshot still answer.
     force_offline: bool = False
+    # OPEN_TO_ALL=1: anyone can reach this server, so questions are counted (marine/limits.py).
+    # Not "public": Windows sets PUBLIC to a folder.
+    open_to_all: bool = False
+    # The built page (web/dist), served by this server too when set: one address for everything.
+    page_dir: str = ""
 
 
 settings = Settings()

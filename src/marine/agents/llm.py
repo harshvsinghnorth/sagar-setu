@@ -22,6 +22,7 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from marine import net
+from marine.agents import reuse
 from marine.config import settings
 
 log = logging.getLogger(__name__)
@@ -72,6 +73,7 @@ def _park(model: str, status: int, body: str) -> None:
 
 
 class GeminiLLM:
+    reuse = True  # agents/reuse.py
     name = "gemini"
 
     def __init__(
@@ -416,9 +418,16 @@ async def complete_structured(
     A malformed plan fails loudly here, at the boundary — never as a wrong number downstream."""
     schema = json.dumps(model.model_json_schema(), ensure_ascii=False)
     sys_full = f"{system}\n\nReturn ONLY a JSON object matching this JSON Schema:\n{schema}"
+    key = ("read", model.__name__, sys_full, user)
+    same = getattr(llm, "reuse", False)
+    if same and (text := reuse.find(key)):
+        return model.model_validate(extract_json(text))
     text = await llm.complete(sys_full, user, json_mode=True, max_tokens=max_tokens)
     try:
-        return model.model_validate(extract_json(text))
+        out = model.model_validate(extract_json(text))
+        if same:
+            reuse.keep(key, text)
+        return out
     except (ValidationError, ValueError) as first:
         log.warning("structured output invalid, retrying once: %s", str(first)[:200])
         fix = (

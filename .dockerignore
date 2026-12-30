@@ -1,0 +1,14 @@
+# Only what the server needs goes into the image. Above all: never .env.
+*
+!pyproject.toml
+!uv.lock
+!src
+!data/static
+!data/snapshots
+!data/question_bank
+!web
+web/node_modules
+web/dist
+**/__pycache__
+**/*.pyc
+**/.env*

@@ -3,6 +3,7 @@ themselves are INCOIS's product (rule 5); we never predict them."""
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -31,6 +32,17 @@ class PfzHit:
 PFZ_VALID_DAYS = 3
 
 
+def _too_far(lat: float, lon: float, z: PfzZone, max_km: float) -> bool:
+    """Surely beyond `max_km`, from the box round the zone alone (a degree is at least 110 km)."""
+    if z.box is None:
+        return False
+    west, south, east, north = z.box
+    dlat = max(south - lat, lat - north, 0.0)
+    dlon = max(west - lon, lon - east, 0.0)
+    widest = max(abs(lat), abs(south), abs(north))
+    return max(dlat, dlon * math.cos(math.radians(min(widest, 89.0)))) * 110.0 > max_km * 1.05
+
+
 def nearest_zones(
     lat: float, lon: float, zones: list[PfzZone], k: int = 3, max_km: float = 150.0
 ) -> list[PfzHit]:
@@ -39,6 +51,8 @@ def nearest_zones(
     origin = Point(0.0, 0.0)
     hits: list[PfzHit] = []
     for z in zones:
+        if _too_far(lat, lon, z, max_km):
+            continue
         best_d, best_pt = None, None
         for part in z.coordinates:
             if len(part) < 2:

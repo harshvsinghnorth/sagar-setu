@@ -1,0 +1,12 @@
+# Render reads this file when you choose New > Blueprint (docs/deploy.md). Free plan, no database.
+services:
+  - type: web
+    name: sagar-setu
+    runtime: docker
+    plan: free
+    region: singapore # the closest to India
+    healthCheckPath: /health
+    autoDeployTrigger: "off" # goes online only when someone presses "Manual Deploy"
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false # typed in on Render's page, never written here

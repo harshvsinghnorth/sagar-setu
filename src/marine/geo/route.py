@@ -20,7 +20,6 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import shapely
-from shapely.geometry import MultiLineString
 
 from marine.geo.boundaries import load_eez, load_imbl, load_india_union
 from marine.geo.geodesy import LocalPlane, haversine_km, initial_bearing_deg
@@ -136,14 +135,21 @@ def build_grid(
     land = shapely.intersects(load_land(), boxes) | (in_union & ~in_eez)
 
     plane = LocalPlane(float(np.mean(lats)), float(np.mean(lons)))
-    lines = [plane.to_xy_array(b.coords) for b in load_imbl()]
     xy = plane.to_xy_array(np.column_stack([lon2.ravel(), lat2.ravel()]))
     pts = shapely.points(xy[:, 0], xy[:, 1])
-    imbl_km = shapely.distance(pts, MultiLineString(lines)).reshape(lat2.shape)
+    imbl_km = _km_to_boundary(plane, pts).reshape(lat2.shape)
 
     node = nearest_nodes(lat2.ravel(), lon2.ravel(), sea).reshape(lat2.shape)
     navigable = in_eez & ~land & (imbl_km >= margin_km)
     return Grid(lats, lons, navigable, in_eez, ~in_union, land, imbl_km, node, margin_km)
+
+
+def _km_to_boundary(plane: LocalPlane, pts: np.ndarray) -> np.ndarray:
+    """Distance from each point to the nearest maritime boundary. The boundaries have 16 800 pieces;
+    an index finds the nearest one, where measuring to all of them took most of a route's time."""
+    lines = [plane.to_xy_array(b.coords) for b in load_imbl()]
+    pieces = shapely.linestrings(np.concatenate([np.stack([c[:-1], c[1:]], axis=1) for c in lines]))
+    return shapely.distance(pts, pieces[shapely.STRtree(pieces).nearest(pts)])
 
 
 def _classify(lons: np.ndarray, lats: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -159,10 +165,17 @@ def _classify(lons: np.ndarray, lats: np.ndarray) -> tuple[np.ndarray, np.ndarra
     return shapely.contains_xy(eez, lons, lats), shapely.contains_xy(union, lons, lats)
 
 
+def _nearest_index(axis: np.ndarray, x: float) -> int:
+    """Index of the value nearest to x on an evenly spaced axis (the lower one of two equals)."""
+    last = len(axis) - 1
+    if last < 1:
+        return 0
+    k = min(max(round(float((x - axis[0]) / (axis[1] - axis[0]))), 0), last)
+    return min(range(max(k - 1, 0), min(k + 1, last) + 1), key=lambda i: (abs(axis[i] - x), i))
+
+
 def _cell_of(grid: Grid, lat: float, lon: float) -> tuple[int, int]:
-    i = int(np.clip(np.argmin(np.abs(grid.lats - lat)), 0, len(grid.lats) - 1))
-    j = int(np.clip(np.argmin(np.abs(grid.lons - lon)), 0, len(grid.lons) - 1))
-    return i, j
+    return _nearest_index(grid.lats, lat), _nearest_index(grid.lons, lon)
 
 
 def _snap(grid: Grid, cell: tuple[int, int], passable: np.ndarray, max_km: float):

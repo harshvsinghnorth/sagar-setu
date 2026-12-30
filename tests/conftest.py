@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from marine import net
-from marine.agents import llm
+from marine.agents import llm, reuse
 from marine.config import SNAPSHOT_DIR
 from marine.sources import base, incois_warnings, metar
 from marine.tools import windows
@@ -25,6 +25,7 @@ def _fresh_models():
     """What one test learned about a model (spent, slow, quick) must not reach the next."""
     for memory in (llm._PARKED, llm._QUICKER, llm._NO_THINKING_CONFIG):
         memory.clear()
+    reuse.forget()
 
 
 @pytest.fixture(autouse=True)

@@ -17,14 +17,18 @@ import shapely
 from shapely.geometry import shape
 
 from marine.config import STATIC_DIR
+from marine.geo.stored import stored
 
 LAND_FILE = STATIC_DIR / "ne_10m_land_india_region.geojson"
 
 
 @lru_cache(maxsize=1)
 def load_land():
-    data = json.loads(LAND_FILE.read_text(encoding="utf-8"))
-    land = shapely.union_all([shape(f["geometry"]) for f in data["features"]])
+    def build():
+        data = json.loads(LAND_FILE.read_text(encoding="utf-8"))
+        return shapely.union_all([shape(f["geometry"]) for f in data["features"]])
+
+    land = stored("land", LAND_FILE, build)
     shapely.prepare(land)
     return land
 

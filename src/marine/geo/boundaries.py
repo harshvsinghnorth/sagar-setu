@@ -19,6 +19,7 @@ from shapely.prepared import prep
 
 from marine.config import STATIC_DIR
 from marine.geo.geodesy import LocalPlane, compass_point, destination, initial_bearing_deg
+from marine.geo.stored import stored
 
 # Marine Regions line_type values that are a maritime boundary with another state.
 IMBL_TYPES = {"Treaty", "Median line", "Court ruling"}
@@ -93,12 +94,22 @@ def load_imbl() -> list[BoundaryLine]:
     return lines
 
 
+def _joined(name: str):
+    """All the outlines of one static file as a single shape."""
+    source = STATIC_DIR / f"{name}.geojson"
+
+    def build():
+        data = json.loads(source.read_text(encoding="utf-8"))
+        return unary_union([shape(f["geometry"]) for f in data["features"]])
+
+    return stored(name, source, build)
+
+
 @lru_cache(maxsize=1)
 def load_eez() -> MultiPolygon:
     """India's EEZ: mainland + Lakshadweep (mrgid 8480) and Andaman & Nicobar (mrgid 8333) —
     Marine Regions publishes them as separate polygons."""
-    data = json.loads((STATIC_DIR / "india_eez_polygon.geojson").read_text(encoding="utf-8"))
-    eez = unary_union([shape(f["geometry"]) for f in data["features"]])
+    eez = _joined("india_eez_polygon")
     return eez if isinstance(eez, MultiPolygon) else MultiPolygon([eez])
 
 
@@ -110,8 +121,7 @@ def _eez_prepared():
 @lru_cache(maxsize=1)
 def load_india_union():
     """EEZ + land union (Marine Regions eez_land): 'is this point Indian at all?'"""
-    data = json.loads((STATIC_DIR / "india_eez_land_union.geojson").read_text(encoding="utf-8"))
-    return unary_union([shape(f["geometry"]) for f in data["features"]])
+    return _joined("india_eez_land_union")
 
 
 @lru_cache(maxsize=1)

@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import math
 from datetime import UTC, datetime
+from functools import lru_cache
 
 import numpy as np
 from pydantic import BaseModel, Field
@@ -114,6 +115,12 @@ async def _fetch(url: str) -> FetchOutcome | None:
 
 
 def _window_index(times: list[str], start: datetime, end: datetime) -> list[int]:
+    return _hours_in(tuple(times), start, end)
+
+
+@lru_cache(maxsize=32)
+def _hours_in(times: tuple[str, ...], start: datetime, end: datetime) -> list[int]:
+    """The same hours come with each of the 100 to 300 points of a grid: read them once."""
     return [
         i
         for i, t in enumerate(times)
@@ -270,8 +277,8 @@ async def plan_sea_route(ctx: ToolContext, q: RouteQuery) -> RouteSummary:
         return summary
 
     sea = _field(rows)
-    r: RouteResult = plan_route(
-        start, goal, sea, vessel=q.vessel, speed_kt=q.speed_kt, margin_km=q.margin_km
+    r: RouteResult = await asyncio.to_thread(  # so that others are answered meanwhile
+        plan_route, start, goal, sea, vessel=q.vessel, speed_kt=q.speed_kt, margin_km=q.margin_km
     )
     d = r.direct
     summary.direct_distance_km = d.distance_km

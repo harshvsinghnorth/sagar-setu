@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 
 from pydantic import BaseModel, Field
 
+from marine.agents import reuse
 from marine.agents.ban_text import LANGS as BAN_LANGS
 from marine.agents.ban_text import ban_lines
 from marine.agents.llm import LLM, LLMUnavailable
@@ -922,6 +923,27 @@ async def synthesize(llm: LLM | None, b: Brief, *, on_chunk=None) -> Answer:
             verification=verify(text, b),
             brief=b,
         )
+    asked = (b.question, b.follows) if b.follows else ()
+    key = (
+        "write",
+        b.language,
+        reuse.facts(brief_text(b)),
+        b.about_storms,
+        *b.ban_local[:1],
+        *asked,
+    )
+    same = getattr(llm, "reuse", False)
+    if same and (text := reuse.find(key)) and (v := verify(text, b)).ok:
+        if on_chunk:
+            await on_chunk(text)
+        return Answer(
+            text=text,
+            language=b.language,
+            verdict=b.verdict,
+            source="llm",
+            verification=v,
+            brief=b,
+        )
     correction = None
     for attempt in ("llm", "llm_retry"):
         try:
@@ -937,6 +959,8 @@ async def synthesize(llm: LLM | None, b: Brief, *, on_chunk=None) -> Answer:
             break
         v = verify(text, b)
         if v.ok and text:
+            if same:
+                reuse.keep(key, text)
             return Answer(
                 text=text,
                 language=b.language,

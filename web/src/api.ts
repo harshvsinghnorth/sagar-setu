@@ -90,6 +90,7 @@ export interface AskResult {
   ledger: { observations: Observation[]; missing: Missing[]; sources: Record<string, Provenance>; degraded: boolean };
   events: AgentEvent[];
   memory: Memory;
+  limited?: boolean; // many questions lately: answered without the model
   analytics?: { latest: number; unit: string; baseline_mean: number; baseline_sd: number; z_score: number; trend: string; interpretation: string };
   map: {
     location?: { lat: number; lon: number; name: string };
@@ -124,7 +125,9 @@ export interface StaticGeo {
   harbours: GeoJSON.FeatureCollection;
 }
 
-export const API = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
+/** Online, the page and the answers come from one address; while developing, from two. */
+export const API: string = import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? "" : "http://localhost:8000");
+export const SERVER = API ? `the Sagar Setu server at ${API}` : "the Sagar Setu server";
 
 export interface AskHandlers {
   onAgent: (ev: AgentEvent) => void;
@@ -135,7 +138,9 @@ export interface AskHandlers {
   onError: (msg: string) => void;
 }
 
-export const START_HINT = "Start it with: uv run uvicorn marine.api:app --port 8000";
+export const START_HINT = API
+  ? "Start it with: uv run uvicorn marine.api:app --port 8000"
+  : "It sleeps when nobody uses it and needs a minute or two to wake up. This page tries again by itself.";
 const ASK_TIMEOUT_MS = 60_000;
 
 /** POST /ask and parse the SSE stream by hand (EventSource is GET-only). Every way this can
@@ -165,7 +170,7 @@ export async function askStream(
     } catch {
       onError(timeout.signal.aborted && !signal?.aborted
         ? `No answer after ${ASK_TIMEOUT_MS / 1000} s — the server may be overloaded. Try again.`
-        : `Cannot reach the Sagar Setu server at ${API}. ${START_HINT}`);
+        : `Cannot reach ${SERVER}. ${START_HINT}`);
       return;
     }
     if (!res.ok || !res.body) {
@@ -221,6 +226,7 @@ export async function fetchStaticGeo(): Promise<StaticGeo> {
 }
 
 export interface Health {
+  waking_up?: boolean; // just started: a first question waits until the warnings are in
   ok: boolean;
   llm: string;
   snapshot_created_at: string | null;

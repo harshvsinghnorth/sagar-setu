@@ -29,6 +29,7 @@ class PfzZone:
     advisory_date: date
     length_km: float
     coordinates: list[list[tuple[float, float]]]  # MultiLineString: list of (lon, lat) lines
+    box: tuple[float, float, float, float] | None = None  # west, south, east, north
 
 
 @dataclass
@@ -56,16 +57,32 @@ def parse_zones(payload: dict) -> list[PfzZone]:
             adv = date(int(p["Year"]), 1, 1) + timedelta(days=int(p["Julian_day"]) - 1)
         except (KeyError, ValueError):
             continue
+        lines = [[(lon, lat) for lon, lat in line] for line in g["coordinates"]]
+        lons, lats = (
+            zip(*(pt for line in lines for pt in line), strict=True) if any(lines) else ((), ())
+        )
         zones.append(
             PfzZone(
                 uid=str(p.get("UID", f.get("id", ""))),
                 state=str(p.get("State_Name", "")).strip().upper(),
                 advisory_date=adv,
                 length_km=float(p.get("Length") or 0.0),
-                coordinates=[[(lon, lat) for lon, lat in line] for line in g["coordinates"]],
+                coordinates=lines,
+                box=(min(lons), min(lats), max(lons), max(lats)) if lons else None,
             )
         )
     return zones
+
+
+_latest: tuple[dict, list[PfzZone]] | None = None
+
+
+def _zones_of(payload: dict) -> list[PfzZone]:
+    """`parse_zones`, done once for each advisory (the cache hands out the same object)."""
+    global _latest
+    if _latest is None or _latest[0] is not payload:
+        _latest = (payload, parse_zones(payload))
+    return _latest[1]
 
 
 async def fetch_pfz() -> PfzAdvisory:
@@ -76,4 +93,4 @@ async def fetch_pfz() -> PfzAdvisory:
         if fb is None:
             raise SourceUnavailable(f"{SOURCE_NAME}: {out}; no cache, no snapshot")
         out = fb
-    return PfzAdvisory(zones=parse_zones(out.payload), outcome=out)
+    return PfzAdvisory(zones=_zones_of(out.payload), outcome=out)

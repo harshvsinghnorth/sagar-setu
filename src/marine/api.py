@@ -15,14 +15,17 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 from functools import lru_cache
+from importlib import import_module
+from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from shapely.geometry import mapping, shape
 
@@ -32,11 +35,11 @@ from marine.agents.conversation import ANSWER_KEPT, Memory
 from marine.agents.llm import LLMUnavailable, get_llm
 from marine.agents.planner import Intent
 from marine.agents.synthesis import RESET, Brief
-from marine.config import ROOT, SNAPSHOT_DIR, STATIC_DIR, settings
+from marine.config import CACHE_DIR, ROOT, SNAPSHOT_DIR, STATIC_DIR, settings
 from marine.fixtures import HARBOURS, KNOWN_PORTS
 from marine.geo.boundaries import IMBL_TYPES, load_eez
 from marine.geo.offshore import offshore_point
-from marine.graph import ask_streaming
+from marine.limits import Limits
 from marine.risk.rules import RiskVerdict
 from marine.risk.thresholds import TABLE_SOURCE, TABLES, VesselClass
 from marine.sources import gdacs, incois_pfz, incois_warnings, metar, sachet
@@ -51,29 +54,39 @@ log = logging.getLogger("marine.api")
 # -- startup: pre-warm -------------------------------------------------------------------------
 
 
-async def prewarm() -> None:
-    """PFZ (1 MB, ~4 s cold) and the demo harbours' forecasts, so a demo question is warm."""
+# A question that comes before the first half of `prewarm` is done waits for it: working on both at
+# once on a tenth of a processor made the cyclone check run out of time (2026-12-30).
+WAIT_FOR_READY_S = 30.0
+
+
+async def _fetch_early(name: str, fetch) -> None:
     try:
-        adv = await incois_pfz.fetch_pfz()
-        log.info("prewarm: PFZ %s zones (%s)", len(adv.zones), adv.outcome.provenance)
-    except Exception as e:  # noqa: BLE001
-        log.warning("prewarm: PFZ failed: %s", e)
+        await fetch()
+        log.info("prewarm: %s ok", name)
+    except Exception as ex:  # noqa: BLE001
+        log.warning("prewarm: %s failed: %s", name, ex)
+
+
+async def prewarm(ready: asyncio.Event | None = None) -> None:
+    """What every question needs first: the agents, the maps, the official warnings and the fishing
+    zones; then `ready` is set. After that the demo harbours' forecasts, so that a demo question
+    is warm."""
+    await asyncio.to_thread(import_module, "marine.graph")  # LangGraph: half the loading time
+    offshore_point(*HARBOURS["kochi"])  # the coastline and the outline of the sea
     # Cyclone list (1-3 s cold, plus storm geometry when one is active) and warnings.
-    for name, fetch in (
-        ("cyclones", gdacs.fetch_active_storms),
-        ("warnings", sachet.fetch_lightning_warnings),
-        ("airports", metar.fetch_airport_reports),
-        ("sea warnings", incois_warnings.fetch_sea_warnings),
-    ):
-        try:
-            await fetch()
-            log.info("prewarm: %s ok", name)
-        except Exception as ex:  # noqa: BLE001
-            log.warning("prewarm: %s failed: %s", name, ex)
+    await asyncio.gather(
+        _fetch_early("cyclones", gdacs.fetch_active_storms),
+        _fetch_early("warnings", sachet.fetch_lightning_warnings),
+        _fetch_early("airports", metar.fetch_airport_reports),
+        _fetch_early("sea warnings", incois_warnings.fetch_sea_warnings),
+    )
+    await _fetch_early("fishing zones", incois_pfz.fetch_pfz)  # 1 MB to read, so on its own
+    if ready:
+        ready.set()
     s, e = named_window("tomorrow", "morning")
     marine, weather = OpenMeteoMarine(), OpenMeteoWeather()
     for name, (lat, lon) in HARBOURS.items():
-        out = offshore_point(lat, lon)  # also loads the coastline, which the first answer needs
+        out = offshore_point(lat, lon)
         for at in ((lat, lon), (out.lat, out.lon) if out else None):
             if at is None:
                 continue
@@ -88,8 +101,11 @@ async def prewarm() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    task = asyncio.create_task(prewarm())
+    ready = app.state.ready = asyncio.Event()
+    task = asyncio.create_task(prewarm(ready))
+    task.add_done_callback(lambda _: ready.set())  # even if it failed, nobody waits for ever
     yield
+    app.state.ready = None
     task.cancel()
 
 
@@ -177,9 +193,26 @@ def static_geo() -> dict:
     }
 
 
+@lru_cache(maxsize=1)
+def static_geo_body() -> bytes:
+    """`static_geo` as sent. Simplifying the outline takes half a second of processor time, so it
+    is kept on disk; the server's image is built with it already there (Dockerfile)."""
+    made, inputs = CACHE_DIR / "geo_static.json", [*STATIC_DIR.glob("*.geojson"), Path(__file__)]
+    if made.exists() and made.stat().st_mtime >= max(p.stat().st_mtime for p in inputs):
+        return made.read_bytes()
+    body = json.dumps(static_geo(), separators=(",", ":")).encode()
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    made.write_bytes(body)
+    return body
+
+
 @app.get("/geo/static")
-def geo_static() -> dict:
-    return static_geo()
+def geo_static() -> Response:
+    return Response(
+        static_geo_body(),
+        media_type="application/json",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
 
 
 QUESTION_BANK = ROOT / "data" / "question_bank"
@@ -218,6 +251,7 @@ def health() -> dict:
     )
     return {
         "ok": True,
+        "waking_up": waking_up(),
         "llm": provider,
         "gemini_model": settings.gemini_model,
         # Hosts that failed to connect in the last minute: the interface shows "model
@@ -423,8 +457,29 @@ def _result_payload(state: dict) -> dict:
 # -- /ask (SSE) ------------------------------------------------------------------------------------
 
 
+limits = Limits()
+
+
+def waking_up() -> bool:
+    """Has this server just started, without the warnings and fishing zones yet?"""
+    ready = getattr(app.state, "ready", None)
+    return ready is not None and not ready.is_set()
+
+
+def visitor(request: Request) -> str:
+    """The address a question came from. Behind a host's proxy the first entry is the visitor's;
+    it can be forged, which is why the day's total is limited as well."""
+    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    return forwarded or (request.client.host if request.client else "?")
+
+
 @app.post("/ask")
-async def ask_endpoint(req: AskRequest) -> StreamingResponse:
+async def ask_endpoint(req: AskRequest, request: Request) -> Response:
+    may = limits.ask(visitor(request)) if settings.open_to_all else "ok"
+    if may == "too_many":
+        return JSONResponse({"detail": "Too many questions. Wait a minute."}, status_code=429)
+    if may == "without_model":
+        req.llm = "none"
     queue: asyncio.Queue[tuple[str, Any] | None] = asyncio.Queue()
 
     async def on_chunk(text: str) -> None:
@@ -453,6 +508,11 @@ async def ask_endpoint(req: AskRequest) -> StreamingResponse:
 
     async def run() -> None:
         try:
+            if waking_up():
+                with suppress(TimeoutError):
+                    await asyncio.wait_for(app.state.ready.wait(), WAIT_FOR_READY_S)
+            from marine.graph import ask_streaming  # already loaded by `prewarm`
+
             state = await ask_streaming(
                 req.query,
                 llm=req.llm,
@@ -463,7 +523,7 @@ async def ask_endpoint(req: AskRequest) -> StreamingResponse:
                 overrides=overrides,
                 before=req.memory,
             )
-            await queue.put(("result", _result_payload(state)))
+            await queue.put(("result", _result_payload(state) | {"limited": may != "ok"}))
         except Exception as e:  # noqa: BLE001 — the client must always get a terminal event
             log.exception("ask failed")
             await queue.put(("error", {"message": f"{type(e).__name__}: {e}"}))
@@ -489,3 +549,9 @@ async def ask_endpoint(req: AskRequest) -> StreamingResponse:
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+# -- the page -------------------------------------------------------------------------------------
+
+if settings.page_dir:  # last, so that it does not hide the addresses above
+    app.mount("/", StaticFiles(directory=settings.page_dir, html=True), name="page")

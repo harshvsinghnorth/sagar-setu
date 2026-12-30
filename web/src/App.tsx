@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { API, askStream, fetchHealth, fetchQuestionBank, fetchStaticGeo, MODEL_HOST, START_HINT, type AgentEvent, type AskResult, type EarlyVerdict, type Health, type Memory, type QuestionBank as Bank, type StaticGeo, type Vessel } from "./api";
+import { SERVER, askStream, fetchHealth, fetchQuestionBank, fetchStaticGeo, MODEL_HOST, START_HINT, type AgentEvent, type AskResult, type EarlyVerdict, type Health, type Memory, type QuestionBank as Bank, type StaticGeo, type Vessel } from "./api";
 import MapView from "./components/MapView";
 import QuestionBank from "./components/QuestionBank";
 import Ledger from "./components/Ledger";
 import VerdictCard from "./components/Verdict";
+import Credits from "./components/Credits";
 import BanCard from "./components/Ban";
 import AgentTrace from "./components/AgentTrace";
 import "./styles.css";
@@ -49,11 +50,12 @@ export default function App() {
   const [vessel, setVessel] = useState<Vessel>(() => (localStorage.getItem("vessel") as Vessel) || "traditional");
   const [query, setQuery] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [view, setView] = useState<"chat" | "map" | "evidence">("chat"); // on a phone, one at a time
   const [memory, setMemory] = useState<Memory | null>(null); // so that "and on Sunday?" works
   const [bank, setBank] = useState<Bank | null>(null);
   const [showBank, setShowBank] = useState(false);
   const abort = useRef<AbortController | null>(null);
-  const bottom = useRef<HTMLDivElement>(null);
+  const last = useRef<HTMLDivElement>(null);
 
   // Poll /health: the status line must show the API coming back (and the map and question
   // bank must load then) without a page reload, and must show when the model is unreachable.
@@ -78,7 +80,8 @@ export default function App() {
     return () => { alive = false; clearInterval(timer); };
   }, []);
   useEffect(() => { localStorage.setItem("vessel", vessel); }, [vessel]);
-  useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth" }); }, [turns]);
+  // To the new question, not to the end of the reply: the verdict comes first and must stay in view.
+  useEffect(() => { last.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [turns.length]);
 
   const latest = useMemo(() => [...turns].reverse().find((t) => t.result)?.result ?? null, [turns]);
   const cited = useMemo(() => {
@@ -97,7 +100,7 @@ export default function App() {
     if (!text || busy) return;
     if (apiDown) {
       const id = Date.now();
-      setTurns((ts) => [...ts, { id, query: text, text: "", events: [], result: null, busy: false, error: `Cannot reach the Sagar Setu server at ${API}. ${START_HINT}` }]);
+      setTurns((ts) => [...ts, { id, query: text, text: "", events: [], result: null, busy: false, error: `Cannot reach ${SERVER}. ${START_HINT}` }]);
       return;
     }
     setQuery("");
@@ -133,7 +136,7 @@ export default function App() {
   }
 
   return (
-    <div className="app">
+    <div className={`app view-${view} ${turns.length ? "talking" : ""}`}>
       <aside className="chat">
         <header className="brand">
           <h1>Sagar Setu <span className="sub">सागर सेतु</span></h1>
@@ -141,9 +144,11 @@ export default function App() {
           <div className="status">
             <span className={`dot ${apiDown || !health ? "bad" : modelDown || dataDown ? "warn" : "ok"}`} />
             {apiDown ? (
-              <span title={START_HINT}>server not reachable at {API}</span>
+              <span title={START_HINT}>cannot reach {SERVER}. {START_HINT}</span>
             ) : !health ? (
               "connecting…"
+            ) : health.waking_up ? (
+              "waking up: getting the latest warnings and fishing zones. You can ask already."
             ) : modelDown ? (
               <span title="Answers are planned and written without the language model. Every number is still checked against the ledger.">
                 deterministic mode — model unreachable
@@ -185,10 +190,10 @@ export default function App() {
               ))}
             </div>
           )}
-          {!showBank && turns.map((t) => {
+          {!showBank && turns.map((t, i) => {
             const decided = t.result ?? t.early;
             return (
-            <div key={t.id} className="turn">
+            <div key={t.id} className="turn" ref={i === turns.length - 1 ? last : undefined}>
               <div className="q">{t.query}</div>
               {!!t.result?.plan.carried.length && (
                 <div className="carried muted">from your earlier question: {t.result.plan.carried.join(" · ")}</div>
@@ -196,7 +201,12 @@ export default function App() {
               <AgentTrace events={t.events} busy={t.busy && !t.result} />
               {decided?.verdict && <VerdictCard v={decided.verdict} window={decided.window} />}
               {decided?.ban && <BanCard ban={decided.ban} lang={t.result?.answer.language} />}
-              {t.result?.plan.model_unavailable && (
+              {t.result?.limited && (
+                <div className="banner degraded">
+                  <b>Many questions were asked lately,</b> so this answer was written without the language model. The verdict and every number are the same.
+                </div>
+              )}
+              {t.result?.plan.model_unavailable && !t.result.limited && (
                 <div className="banner degraded">
                   <b>Language model unreachable.</b> This answer was planned and written without it, from fixed templates. The verdict comes from the safety engine as always, and every number is checked against the ledger.
                 </div>
@@ -226,7 +236,6 @@ export default function App() {
             </div>
             );
           })}
-          <div ref={bottom} />
         </div>
 
         {turns.length > 0 && !showBank && (
@@ -236,7 +245,7 @@ export default function App() {
           </div>
         )}
         <form className="ask" onSubmit={(e) => { e.preventDefault(); submit(query); }}>
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Is it safe off Kochi tomorrow morning? · நாளை கடலுக்கு போகலாமா? · कल समुद्र में जाना सुरक्षित है?" disabled={busy} autoFocus />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Is it safe off Kochi tomorrow morning? · நாளை கடலுக்கு போகலாமா? · कल समुद्र में जाना सुरक्षित है?" disabled={busy} autoFocus={window.matchMedia("(min-width: 901px)").matches} />
           <button type="submit" disabled={busy || !query.trim()}>{busy ? "…" : "Ask"}</button>
         </form>
       </aside>
@@ -250,7 +259,13 @@ export default function App() {
             {health?.snapshot_created_at && <p className="muted">Offline fallback snapshot: {new Date(health.snapshot_created_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST</p>}
           </section>
         )}
+        <Credits />
       </main>
+      <nav className="tabs">
+        {([["chat", "Answer"], ["map", "Map"], ["evidence", "Evidence"]] as const).map(([v, name]) => (
+          <button key={v} type="button" className={view === v ? "on" : ""} onClick={() => setView(v)}>{name}</button>
+        ))}
+      </nav>
     </div>
   );
 }
