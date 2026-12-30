@@ -75,6 +75,12 @@ button, input, select { font: inherit; }
 .bank-en { font-size: 12px; font-style: italic; }
 
 .turn { margin-bottom: 22px; }
+.ban { margin: 8px 0; padding: 10px 14px; border: 1px solid #c9c2e8; border-left: 4px solid #5b4bb7; border-radius: 10px; background: #f4f2fc; font-size: 14px; }
+.ban.soon { border-left-color: #a79fdc; }
+.ban-title { font-weight: 700; color: #43359a; }
+.ban-head { margin: 4px 0; font-weight: 600; }
+.ban ul { margin: 4px 0 6px; padding-left: 18px; }
+.ban a { font-size: 12px; color: var(--blue); }
 .carried { font-size: 12px; margin: 4px 0 0 2px; }
 .convo { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 18px 0; font-size: 12px; }
 .convo button { flex: none; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink2); font-size: 12px; cursor: pointer; }

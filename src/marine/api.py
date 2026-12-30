@@ -27,8 +27,10 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 from shapely.geometry import mapping, shape
 
 from marine import net
+from marine.agents.ban_text import ban_title
 from marine.agents.conversation import ANSWER_KEPT, Memory
 from marine.agents.llm import LLMUnavailable, get_llm
+from marine.agents.planner import Intent
 from marine.agents.synthesis import RESET, Brief
 from marine.config import ROOT, SNAPSHOT_DIR, STATIC_DIR, settings
 from marine.fixtures import HARBOURS, KNOWN_PORTS
@@ -239,12 +241,25 @@ def health() -> dict:
 # -- the result payload ----------------------------------------------------------------------------
 
 
+def _ban_payload(brief: Brief) -> dict | None:
+    """The notice beside the verdict. None when the ban was the question: then it is the answer."""
+    if not brief.ban_local or brief.intent == Intent.BAN:
+        return None
+    return {
+        "status": brief.ban_status,
+        "title": ban_title(brief.language),
+        "lines": brief.ban_local,
+        "source_url": brief.ban_url,
+    }
+
+
 def _verdict_payload(verdict: RiskVerdict | None, brief: Brief) -> dict:
     """The engine's decision, and what was stale or missing when it was taken. Sent as soon as
     it exists and again with the full result, so the two can never differ."""
     return {
         "verdict": verdict.model_dump() | {"label": verdict.label} if verdict else None,
         "window": brief.window,
+        "ban": _ban_payload(brief),
         "degradation": brief.degradation,
         "gaps": brief.gaps,
     }

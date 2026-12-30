@@ -30,6 +30,7 @@ from marine.agents.planner import (
     PART_WORDS,
     PLANNER_SYSTEM,
     STOP,
+    TOPICS,
     VESSEL_WORDS,
     Intent,
     Plan,
@@ -83,7 +84,7 @@ class Memory(BaseModel):
     @field_validator("intent")
     @classmethod
     def _needs_data(cls, v: Intent | None) -> Intent | None:
-        return v if v in NEEDS_LOCATION else None
+        return v if v in TOPICS else None
 
     @field_validator("location")
     @classmethod
@@ -101,7 +102,7 @@ def remember(plan: Plan, query: str, before: Memory | None) -> Memory:
     """The memory after this question."""
     now, question = windows.utcnow(), query[:500]
     asked = plan.asked or plan.intent
-    if asked not in NEEDS_LOCATION:
+    if asked not in TOPICS:
         # An explanation or small talk does not change what the conversation is about.
         base = before if before and before.fresh() else Memory()
         return base.model_copy(
@@ -163,6 +164,10 @@ _LATIN_KNOWN = (
     | {w for table in (DAY_WORDS, PART_WORDS, VESSEL_WORDS) for k in table for w in k.split()}
     | {w for words in KEYWORDS.values() for k in words for w in k.split()}
     | {"zone", "zones", "first", "second", "third", "caution", "unsafe", "bigger"}
+    | set(
+        "ban bans banned closed close season allowed permitted legal illegal fish trawling trolling "
+        "start starts begin begins end ends over until lifted apply applies pabandi kab".split()
+    )
 ) - {"bigger", "than"}
 # One-word topics also count with an ending: "winds", "waves", "sailing".
 _LATIN_TOPICS = tuple({k for words in KEYWORDS.values() for k in words if " " not in k} - {"eez"})
@@ -185,7 +190,7 @@ _INDIC_FILLER = (
     # ta
     "அப்ப", "அப்போ", "அப்படி", "அப்புற", "பிறகு", "எப்படி", "என்ன", "இருக்க", "இருக்கு", "இருந்து",
     "பற்றி", "பத்தி", "அங்க", "அங்கே", "அங்கு", "ஏன்", "அது", "அந்த", "இந்த", "எவ்வளவு", "தூர",
-    "நேரம்", "ஆகும்", "போனால்", "போனா", "எங்கே", "நாள்", "ஆனால்", "ஒரு", "அன்று", "அன்னை",
+    "தடை", "எப்போது", "எப்ப", "முடிய", "முடியும்", "தொடங்", "உள்ள", "நேரம்", "ஆகும்", "போனால்", "போனா", "எங்கே", "நாள்", "ஆனால்", "ஒரு", "அன்று", "அன்னை",
     "கிழமை", "சரி", "மற்றும்", "கடல்", "கடலு", "மீன்", "படகு", "படகி", "நான்", "நாங்கள்", "செல்ல",
     "போக", "நிலை", "திசை", "நோக்கி", "பக்கம்", "மணி", "அடுத்த", "மறுநாள்", "டிகிரி", "நாட்", "மீட்டர்",
     # hi
@@ -193,11 +198,11 @@ _INDIC_FILLER = (
     "का", "की", "को", "से", "में", "पर", "बारे", "वहाँ", "वहां", "यह", "वह", "वो", "उस", "इस",
     "क्यों", "कितन", "कितनी", "दूर", "समय", "लगेगा", "अगर", "भी", "दिन", "एक", "ही", "अब", "जाने",
     "जाना", "जाए", "सकते", "सकता", "हूँ", "हूं", "मैं", "हम", "समुद्र", "मछली", "नाव", "दिशा", "ओर",
-    "तरफ", "बजे", "डिग्री", "नॉट", "मीटर", "वाले", "वाली", "ठीक", "हाल", "कल", "अगले", "उसके",
+    "प्रतिबंध", "पाबंदी", "रोक", "कब", "खत्म", "ख़त्म", "शुरू", "पकड़ने", "लागू", "तक", "तरफ", "बजे", "डिग्री", "नॉट", "मीटर", "वाले", "वाली", "ठीक", "हाल", "कल", "अगले", "उसके",
     # ml
     "എങ്ങനെ", "എന്ത്", "എന്തു", "എന്താ", "അടുത്ത", "പിറ്റേ", "ഉണ്ട", "ഉണ്ടോ", "ആണ്", "ആണോ", "പിന്നെ", "അപ്പോൾ", "അവിടെ", "നിന്ന്",
     "എത്ര", "ദൂരം", "സമയം", "അത്", "ആ", "ഈ", "ഒരു", "കാര്യം", "പറ്റി", "ദിവസം", "കടൽ", "കടലി",
-    "മീൻ", "ബോട്ട", "പോയാൽ", "പോക", "മണി", "ഡിഗ്രി", "നോട്ട്", "മീറ്റർ", "ദിശ",
+    "നിരോധ", "ട്രോളി", "എപ്പോൾ", "എന്നാണ്", "തീര", "തുടങ്ങ", "മത്സ്യ", "മീൻ", "ബോട്ട", "പോയാൽ", "പോക", "മണി", "ഡിഗ്രി", "നോട്ട്", "മീറ്റർ", "ദിശ",
 )  # fmt: skip
 _INDIC_SPLIT = re.compile(r"[\s,.;:!?।॥\"'()\-/]+")
 
@@ -318,7 +323,9 @@ def _another_trip(said: Said, before: Memory) -> bool:
     answer must hold the engine's verdict, not only the last detail asked for."""
     if said.vessel or said.heading_deg is not None or said.speed_kt is not None:
         return True
-    new = said.place or said.day or said.part or _names_a_time(said) or _NEXT_DAY.search(said.text)
+    # "And Veraval?" after a ban question is about the ban there; "and on Friday?" is a trip.
+    place = said.place if before.intent != Intent.BAN else None
+    new = place or said.day or said.part or _names_a_time(said) or _NEXT_DAY.search(said.text)
     return bool(before.going and new)
 
 
@@ -329,7 +336,7 @@ def _topic(said: Said, before: Memory) -> Intent | None:
         ):
             return Intent.PFZ
         about_going = _MAY_I_GO.search(said.text) or (
-            before.intent == Intent.CONDITIONS and _another_trip(said, before)
+            before.intent in (Intent.CONDITIONS, Intent.BAN) and _another_trip(said, before)
         )
         if not (before.intent and about_going):
             return before.intent
@@ -377,7 +384,7 @@ def carry_on(query: str, said: Said, before: Memory) -> Plan | None:
         said.text = _NEXT_DAY.sub(" ", said.text)
         said.day, on = None, (on or today + timedelta(days=1)) + timedelta(days=1)
 
-    if said.place is None:
+    if said.place is None and topic in NEEDS_LOCATION:
         text = indic.CLARIFY_PLACE.get(said.language, indic.CLARIFY_PLACE["en"])
         plan = Plan(
             language=said.language,
@@ -399,11 +406,11 @@ def carry_on(query: str, said: Said, before: Memory) -> Plan | None:
         return plan
     # A fishing-zone advisory holds for a few days, whatever the hour; the plankton trend is not
     # about a day at all.
-    by_day = topic != Intent.CHLOROPHYLL
+    by_day = topic not in (Intent.CHLOROPHYLL, Intent.BAN)
     kept_day = not plan.day_said and on is not None
     if kept_day:
         ahead = (on - today).days
-        if ahead > MAX_DAYS_AHEAD:
+        if by_day and ahead > MAX_DAYS_AHEAD:
             plan.asked, plan.intent, plan.when_problem = plan.intent, Intent.CLARIFY, "too_far"
             plan.clarify_question = indic.when_reply("too_far", plan.language)
             return plan
@@ -551,7 +558,7 @@ async def next_plan(query: str, llm: LLM | None, before: Memory) -> Plan:
     """The plan for a question asked in the middle of a conversation."""
     said = read_english(query) or indic.read_indic(query)
     clear = said is not None and understood(said, before)
-    if said and (clear or (said.complete and detect_script(query) == "en")):
+    if said and (clear or (said.complete and said.place and detect_script(query) == "en")):
         if plan := carry_on(query, said, before):
             return plan
     why = "not configured"

@@ -3,6 +3,7 @@ boundary, all writing to the request's EvidenceLedger. The planner emits a DAG o
 names; the specialists call them. Nothing here decides safety — `assess_sailing_risk`
 just hands ledger values to `marine.risk.rules.evaluate`."""
 
+from marine.tools.ban import BanNotice, BanQuery, check_fishing_ban
 from marine.tools.context import ToolContext
 from marine.tools.hazards import HazardQuery, HazardResult, check_hazards
 from marine.tools.locations import LocationQuery, ResolvedLocation, resolve_location
@@ -49,6 +50,7 @@ TOOLS = {
     "predict_boundary_crossing": predict_boundary_crossing,
     "assess_sailing_risk": assess_sailing_risk,
     "check_hazards": check_hazards,
+    "check_fishing_ban": check_fishing_ban,
     "safety_briefing": safety_briefing,
     "cyclone_status": cyclone_status,
     "lightning_status": lightning_status,
@@ -59,6 +61,8 @@ TOOLS = {
 __all__ = [
     "DEFAULT_SPEED_KT",
     "TOOLS",
+    "BanNotice",
+    "BanQuery",
     "HazardQuery",
     "HazardResult",
     "HeadingQuery",
@@ -73,6 +77,7 @@ __all__ = [
     "SeriesResult",
     "ToolContext",
     "assess_sailing_risk",
+    "check_fishing_ban",
     "check_hazards",
     "check_position",
     "cyclone_status",

@@ -51,6 +51,9 @@ export interface Verdict {
   computed_ms: number;
 }
 
+/** Fishing banned by law on that day, or soon. The law, not the safety check. */
+export interface Ban { status: "in_force" | "soon"; title: string; lines: string[]; source_url: string | null }
+
 export interface AgentEvent {
   node: string;
   status: "done" | "failed" | "started";
@@ -81,6 +84,7 @@ export interface AskResult {
   answer: { text: string; language: string; source: string; verified: boolean; unsupported: string[] };
   verdict: Verdict | null;
   window: string | null;
+  ban: Ban | null;
   degradation: string[];
   gaps: string[];
   ledger: { observations: Observation[]; missing: Missing[]; sources: Record<string, Provenance>; degraded: boolean };
@@ -112,7 +116,7 @@ export interface AskResult {
 }
 
 /** The engine's part of the result. It arrives before the text is written. */
-export type EarlyVerdict = Pick<AskResult, "verdict" | "window" | "degradation" | "gaps">;
+export type EarlyVerdict = Pick<AskResult, "verdict" | "window" | "ban" | "degradation" | "gaps">;
 
 export interface StaticGeo {
   eez: GeoJSON.Feature;

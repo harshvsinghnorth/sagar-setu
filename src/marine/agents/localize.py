@@ -168,6 +168,7 @@ GAPS = {
         "lightning": "மின்னல்",
         "cyclone": "புயல்",
         "chlorophyll": "பச்சையம்",
+        "fishing_ban": "மீன்பிடித் தடை தேதிகள்",
         "disagreement": "தரவு மூலங்களுக்கிடையே முரண்பாடு",
     },
     "hi": {
@@ -181,6 +182,7 @@ GAPS = {
         "lightning": "बिजली (तड़ित)",
         "cyclone": "चक्रवात",
         "chlorophyll": "क्लोरोफिल",
+        "fishing_ban": "मछली पकड़ने पर प्रतिबंध की तारीखें",
         "disagreement": "डेटा स्रोतों में अंतर",
     },
     "ml": {
@@ -194,6 +196,7 @@ GAPS = {
         "lightning": "ഇടിമിന്നൽ",
         "cyclone": "ചുഴലിക്കാറ്റ്",
         "chlorophyll": "ക്ലോറോഫിൽ",
+        "fishing_ban": "മത്സ്യബന്ധന നിരോധന തീയതികൾ",
         "disagreement": "ഡാറ്റ സ്രോതസ്സുകൾ തമ്മിൽ വ്യത്യാസം",
     },
 }
@@ -1208,6 +1211,7 @@ def localized_template(b) -> str | None:
         lines += [f"• {L.reason(r)}" for r in b.reasons]
     elif b.window:
         lines.append(t["conditions_header"].format(location=b.location, window=b.window))
+    lines += b.ban_local
     if b.outlook:
         lines.append(f"• {L.outlook(b.outlook)}")
     hazards = [f"• {L.hazard(x)}" for x in b.hazards]

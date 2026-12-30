@@ -1626,6 +1626,7 @@ is the summary; the steps after it hold the details.
 | 56 | INCOIS sea warnings count in the verdict | done |
 | 57 | Faster replies when a model or a source is slow | done |
 | 58 | Follow-up questions: the assistant remembers the conversation | done |
+| 59 | Fishing-ban notice: when fishing is against the law, where, and for which boats | done |
 
 ## The three ideas, in plain words
 
@@ -1673,7 +1674,8 @@ wind found further from land.
   web pages inside it, plus a small tracking part that checks the saved border line on the phone
   with no internet. Android Studio is already on the laptop. Before starting: change the "no native
   mobile app" rule in `CLAUDE.md`, and find an Android phone to test on.
-- **Suggested, not decided:** online hosting so that phones can open the app, and the yearly fishing-ban dates.
+- **Every March:** read the new fishing-ban orders and add the year in `geo/closed_season.py` (Step 59).
+- **Suggested, not decided:** online hosting so that phones can open the app.
 
 ## The steps in detail
 
@@ -2130,3 +2132,43 @@ in the text is not caught; the verdict card always shows the right one.
 
 550 tests pass (506 before), lint and type check clean. Offline question bank 44 of 44. Conversations with the real
 model in four languages, and checked in the browser.
+
+### Step 59 · Fishing-ban notice (2026-12-27)
+
+**The problem.** India stops most sea fishing for about two months a year so that the fish can breed. The app did not
+know. In June it could have said GO for a day on which going out to fish is against the law.
+
+**What was found by reading the orders.** It is not one rule:
+
+- The **Centre** bans every boat with an engine beyond 12 nautical miles: 15 April to 14 June on the east coast,
+  1 June to 31 July on the west coast (order of 16 March 2026). Boats without an engine are exempt.
+- Inside 12 miles each **state** decides. Gujarat bans all fishing until 15 August. Kerala bans only trawling.
+  Karnataka lets engines up to 10 HP fish.
+- **Odisha** also has a turtle season, 1 November to 31 May, around three river mouths. It is in force now, and Paradip
+  is one of our five harbours.
+
+**What was built:**
+
+1. A table of the rules with the source of each (`geo/closed_season.py`, sources in `data-sources.md`).
+2. A **notice in its own colour beside the verdict**, in the reader's language. It is told when a ban is in force on the
+   day of the trip, or starts within 14 days (our own choice). It comes with safety, fishing-zone, route and border
+   questions.
+3. **"When does the ban start?"** can be asked in English, Hindi, Tamil and Malayalam. The answer takes a few
+   milliseconds and no model.
+
+**Decisions:**
+
+- **The ban never changes the verdict.** GO, CAUTION and DO NOT SAIL are about the sea; this is the law. A test runs the
+  same question with and without the ban and compares the verdicts.
+- **The model does not word the law.** The first sentence is ours and must be in the reply letter for letter, or the
+  reply is refused. Told freely, it wrote "fishing is banned in Odisha" and dropped "in part of the sea".
+- **The order for 2027 is not out.** The app says "by the usual dates" and to ask the fisheries office. In 2020 the ban
+  was cut to 47 days, so the dates cannot be taken for granted.
+- **Where no order was found, it says so:** near the coast of West Bengal, the Andamans, Daman and Diu, and Lakshadweep.
+
+**Still open:** most state rules were read in newspapers, not in the orders. The exact limits of the turtle zones were
+not found, so the notice is shown for all of Odisha. The Tamil, Hindi and Malayalam sentences need a native speaker,
+these more than others.
+
+595 tests pass (550 before), lint and type check clean. Offline question bank 44 of 44. Checked with the real model in
+five languages and in the browser.

@@ -106,9 +106,8 @@ async def plan_node(state: State) -> dict:
 
 def route(state: State) -> list[str]:
     plan = state["plan"]
-    if (
-        plan.intent in (Intent.CLARIFY, Intent.OFF_TOPIC, Intent.GENERAL_KNOWLEDGE)
-        or plan.location is None
+    if plan.intent in (Intent.CLARIFY, Intent.OFF_TOPIC, Intent.GENERAL_KNOWLEDGE) or (
+        plan.location is None and plan.intent != Intent.BAN
     ):
         return ["synthesis"]
     wanted = {t.agent for t in tasks_for(plan)}
@@ -143,7 +142,8 @@ async def geo_node(state: State) -> dict:
                     "geospatial",
                     "done",
                     t0,
-                    f"{len(f.pfz)} PFZ; zone={f.position.zone if f.position else '?'}"
+                    (f"{len(f.pfz)} PFZ; zone={f.position.zone}; " if f.position else "")
+                    + f"fishing ban: {(f.ban.status if f.ban else 'none').replace('_', ' ')}"
                     + (
                         f"; route {f.route.distance_km} km to {f.route.destination}"
                         f" ({f.route.compute_ms:.0f} ms search)"

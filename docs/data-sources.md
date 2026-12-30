@@ -11,6 +11,7 @@ Status is what actually happened, not what the documentation says.
 | INCOIS PFZ (GeoServer WFS) | ✅ live GeoJSON, no key, 1–8 s (1.1 MB). ⚠ 2026-11-13: HTTP 200 but only 2 zones dated 2026-09-04 | **Only** PFZ source. Fetch once per day, cache. Advisories older than 3 days are flagged in the answer. |
 | INCOIS landing centres + sectors (WFS) | ✅ static | Location resolver (1223 named landing centres) + sector polygons. Committed. |
 | Marine Regions EEZ polygon + boundaries | ✅ static, 38 s for 1.85 MB | Committed to `data/static/`. Never fetched at runtime. Mainland (mrgid 8480) **and** Andaman & Nicobar (mrgid 8333, added 2026-10-19) — separate polygons upstream. |
+| Yearly fishing bans (government orders) | ✅ read by hand, 2026-12-27 | Table in `src/marine/geo/closed_season.py`. **Read the new orders every March.** |
 | Natural Earth 1:10m land + minor islands | ✅ static, public domain, clipped to 0.29 MB | Land mask for route search (`data/static/ne_10m_land_india_region.geojson`). Added 2026-10-19. |
 | NOAA VIIRS chlorophyll (CoastWatch ERDDAP) | ✅ live, 1–2 s, needs browser UA; failing on 26 and 27 Dec 2026 (HTTP 503 after 2 to 16 s) | Chlorophyll. Copernicus substitute. |
 | INCOIS ERDDAP Argo 10-day T/S | ⚠️ live but 1° grid, ~6 weeks stale, null nearshore | Weak SST cross-check. Ledger shows the staleness. |
@@ -187,6 +188,32 @@ GET https://samudra.incois.gov.in/incoismobileappdata/rest/incois/districtpolygo
 | IMD RSMC New Delhi `rsmcnewdelhi.imd.gov.in` | ✅ pages open without a key; products look like PDFs. Official, but not parsed yet. |
 | Open-Meteo `lightning_potential` | ❌ all 48 hours empty at Kochi. |
 | Blitzortung | ❌ forum posts say raw data is restricted and not for storm warnings. |
+
+## Yearly fishing bans (read by hand 2026-12-27: `geo/closed_season.py`)
+
+There is no feed: the orders are PDFs and press notes. Two governments decide. The Centre orders the ban
+beyond 12 nautical miles, for one year at a time. Each state orders its own inside them.
+
+| Where | Dates | Who may not fish | Read in |
+|---|---|---|---|
+| East coast and Andamans, beyond 12 nm | 15 Apr – 14 Jun 2026 | every boat with an engine | [Department of Fisheries, order J-2103035/1/2026-Fy, 16 March 2026](https://fsi.gov.in/sites/default/files/ministry-notifications-Document/FishingBan.pdf) |
+| West coast and Lakshadweep, beyond 12 nm | 1 Jun – 31 Jul 2026 | every boat with an engine | the same order |
+| Puducherry, Karaikal (east); Mahe (west) | as the Centre | all but catamaran, country craft, canoe, dinghy | [Gazette of Puducherry No. 81, 10 April 2026](https://styandptg.py.gov.in/2026/APRIL/EXTRAORDINARYPART-I/081-PART-I%20dated%2010-04-2026.pdf) |
+| Tamil Nadu | as the Centre, on each coast | mechanised boats and trawlers | press, 2026: [Lokmat Times](https://www.lokmattimes.com/national/61-day-fishing-ban-along-tamil-nadu-coast-from-april-15-to-protect-marine-resources) |
+| Andhra Pradesh | 15 Apr – 14 Jun | boats with an engine | press, 2026: [Deccan Chronicle](https://www.deccanchronicle.com/southern-states/andhra-pradesh/andhra-government-imposes-seasonal-marine-fishing-ban-for-resource-conservation-1950199) |
+| Odisha | 15 Apr – 14 Jun | all fishing vessels | press, 2026: [Ommcom News](https://ommcomnews.com/odisha-news/61-day-fishing-ban-begins-today-across-odisha-coastline-to-protect-marine-breeding-season/) |
+| Odisha, turtle season | 1 Nov – 31 May | all, within 20 km of the coast around the Dhamra, Devi and Rushikulya mouths; Gahirmatha sanctuary all year | press, 1 Nov 2026: [National Herald](https://www.nationalheraldindia.com/environment/odisha-fishing-ban-olive-ridley-turtles-rushikulya-gahirmatha), [OdishaBytes](https://odishabytes.com/odisha-imposes-7-month-marine-fishing-ban-in-turtle-congregation-zone/) |
+| Kerala | 10 Jun – 31 Jul | trawling only | press, 8 June 2026: [Onmanorama](https://www.onmanorama.com/news/kerala/2026/06/08/kerala-imposes-52-day-trawling-ban-from-june-10-to-july-31.html) |
+| Karnataka | 1 Jun – 31 Jul | engines above 10 HP | press, May 2026: [News Karnataka](https://newskarnataka.com/karnataka/karnataka-imposes-61-day-fishing-ban-from-june-1/21052026/) |
+| Goa | 1 Jun – 31 Jul | boats with an engine, trawls, purse seines | press, 2026: [The Goan](https://www.thegoan.net/goa-news/govt-braces-for-twomonth-monsoon-fishing-ban-period/148470.html) |
+| Maharashtra | 1 Jun – 31 Jul; to 15 Aug in 2026 | boats with an engine | press, June 2026: [Deccan Chronicle](https://www.deccanchronicle.com/nation/maharashtra-extends-monsoon-fishing-ban-till-august-15-1967142) |
+| Gujarat | 1 Jun – 15 Aug | any fishing | Gujarat Fisheries (Amendment) Rules 2020 as changed in 2024, in the press: [Millennium Post](https://www.millenniumpost.in/nation/gujarat-govt-extends-fishing-ban-till-aug-15-574501) |
+| West Bengal, Andaman and Nicobar, Daman and Diu, Lakshadweep, inside 12 nm | as the Centre | **no order found**: the app says "ask the fisheries office" | |
+
+- The dates are not law for a year whose order is not out: in 2020 the ban was cut to 47 days. Until the year is
+  added to the table the app says "usual dates".
+- The turtle zones' exact limits were in none of the reports, so the notice is told for all of Odisha and says so.
+- Kerala, Andhra Pradesh, Goa and Gujarat: the orders themselves were not found, only reports of them.
 
 ## NOAA CoastWatch VIIRS chlorophyll (gap-filled, near-real-time)
 

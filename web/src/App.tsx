@@ -4,6 +4,7 @@ import MapView from "./components/MapView";
 import QuestionBank from "./components/QuestionBank";
 import Ledger from "./components/Ledger";
 import VerdictCard from "./components/Verdict";
+import BanCard from "./components/Ban";
 import AgentTrace from "./components/AgentTrace";
 import "./styles.css";
 
@@ -34,6 +35,7 @@ const GAP_LABELS: Record<string, string> = {
   sea_warnings: "official sea warnings from INCOIS",
   cyclone: "cyclone check",
   pfz_distance_km: "fishing zones near this harbour",
+  fishing_ban: "fishing-ban dates",
 };
 const gapLabel = (g: string) => {
   const v = g.split(":")[0];
@@ -193,6 +195,7 @@ export default function App() {
               )}
               <AgentTrace events={t.events} busy={t.busy && !t.result} />
               {decided?.verdict && <VerdictCard v={decided.verdict} window={decided.window} />}
+              {decided?.ban && <BanCard ban={decided.ban} lang={t.result?.answer.language} />}
               {t.result?.plan.model_unavailable && (
                 <div className="banner degraded">
                   <b>Language model unreachable.</b> This answer was planned and written without it, from fixed templates. The verdict comes from the safety engine as always, and every number is checked against the ledger.

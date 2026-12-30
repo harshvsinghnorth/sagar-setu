@@ -21,6 +21,8 @@ from marine.ledger import Observation
 from marine.risk.rules import RiskVerdict
 from marine.tools import (
     DEFAULT_SPEED_KT,
+    BanNotice,
+    BanQuery,
     HazardQuery,
     HeadingQuery,
     Point,
@@ -30,6 +32,7 @@ from marine.tools import (
     RouteSummary,
     ToolContext,
     assess_sailing_risk,
+    check_fishing_ban,
     check_hazards,
     check_position,
     fan_out,
@@ -37,6 +40,7 @@ from marine.tools import (
     get_pfz_advisory,
     plan_sea_route,
     predict_boundary_crossing,
+    windows,
 )
 from marine.tools.windows import IST
 
@@ -66,6 +70,7 @@ class GeoFinding(BaseModel):
     route: RouteSummary | None = None
     route_note: str | None = None  # why no route was attempted
     route_pfz_rank: int | None = None  # which zone in `pfz` the route goes to (1-based)
+    ban: BanNotice | None = None  # fishing banned by law: a notice, never part of the verdict
 
 
 class AnalyticsFinding(BaseModel):
@@ -149,14 +154,23 @@ async def ocean_weather(ctx: ToolContext, plan: Plan) -> OceanFinding:
 
 
 async def geospatial(ctx: ToolContext, plan: Plan) -> GeoFinding:
-    """PFZ bearing/distance, position vs IMBL/EEZ, predictive crossing if heading known."""
+    """PFZ bearing/distance, position vs IMBL/EEZ, predictive crossing if heading known, and
+    whether fishing is banned by law there on that day."""
+    if plan.intent == Intent.BAN:
+        where = plan.location and {"lat": plan.location.lat, "lon": plan.location.lon}
+        today = windows.utcnow().astimezone(IST).date()
+        return GeoFinding(ban=check_fishing_ban(ctx, BanQuery(on=today, asked=True, **where or {})))
     assert plan.location is not None
     p = Point(lat=plan.location.lat, lon=plan.location.lon)
     trip_day = window_for(plan)[0].astimezone(IST).date()
     pfz = await get_pfz_advisory(ctx, p, on=trip_day)
     pos = check_position(ctx, p)
     f = GeoFinding(
-        position=pos.status, pfz_date=pfz.advisory_date, pfz=pfz.zones, pfz_note=pfz.note
+        position=pos.status,
+        pfz_date=pfz.advisory_date,
+        pfz=pfz.zones,
+        pfz_note=pfz.note,
+        ban=check_fishing_ban(ctx, BanQuery(on=trip_day, lat=p.lat, lon=p.lon)),
     )
     if plan.heading_deg is not None:
         speed = DEFAULT_SPEED_KT if plan.speed_kt is None else plan.speed_kt

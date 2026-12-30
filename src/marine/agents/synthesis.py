@@ -19,6 +19,8 @@ from datetime import UTC, datetime
 
 from pydantic import BaseModel, Field
 
+from marine.agents.ban_text import LANGS as BAN_LANGS
+from marine.agents.ban_text import ban_lines
 from marine.agents.llm import LLM, LLMUnavailable
 from marine.agents.localize import LANGS as LOCALIZED
 from marine.agents.localize import localized_template, verdict_phrase
@@ -76,6 +78,12 @@ class Brief(BaseModel):
     boundary: list[str] = Field(default_factory=list)
     route: list[str] = Field(default_factory=list)
     analytics: list[str] = Field(default_factory=list)
+    # Fishing banned by law (agents/ban_text.py): in English for the model, in the asker's
+    # language for the template and the page. Not a safety finding.
+    ban: list[str] = Field(default_factory=list)
+    ban_local: list[str] = Field(default_factory=list)
+    ban_url: str | None = None
+    ban_status: str | None = None  # "in_force" | "soon" | "none"
     gaps: list[str] = Field(default_factory=list)
     degradation: list[str] = Field(default_factory=list)
     knowledge_answer: str | None = None
@@ -320,6 +328,11 @@ def build_brief(
             if p.value is not None:
                 nums.add(p.value)
     if geo:
+        if geo.ban:
+            b.ban_status, b.ban_url = geo.ban.status, geo.ban.order_url
+            b.ban = ban_lines(geo.ban, b.location, "en")
+            b.ban_local = ban_lines(geo.ban, b.location, b.language)
+            nums |= {float(x) for ln in b.ban + b.ban_local for x in re.findall(r"\d+", ln)}
         if geo.pfz:
             b.pfz_date = geo.pfz_date
             for i, z in enumerate(geo.pfz, 1):
@@ -440,6 +453,7 @@ GAP_LABELS = {
     "pfz_distance_km": "fishing zones near this harbour",
     "offshore_conditions": "conditions further out at sea",
     "near_shore_conditions": "conditions near the shore",
+    "fishing_ban": "fishing-ban dates",
 }
 
 
@@ -480,6 +494,8 @@ def template_answer(b: Brief) -> str:
     """Deterministic answer, valid by construction — in Tamil, Hindi or Malayalam when the
     asker used one (agents/localize.py), else English. The floor when no LLM is available,
     and the fallback when the verifier rejects the model's draft twice."""
+    if b.intent == Intent.BAN:
+        return "\n".join(b.ban_local)
     localized = localized_template(b)
     if localized is not None:
         return localized
@@ -506,6 +522,7 @@ def template_answer(b: Brief) -> str:
             lines.append(f"• {r}")
     elif b.window:
         lines.append(f"Conditions off {b.location}, {b.window}:")
+    lines += b.ban_local
     if b.outlook:
         lines.append(f"• {b.outlook}")
     hazards = [f"• {h}" for h in b.hazards]
@@ -574,6 +591,8 @@ def brief_text(b: Brief) -> str:
         # Said outright: with only the VERDICT line left out, the smaller model made one up in
         # 3 of 5 first drafts (2026-12-26).
         parts.append("NO VERDICT: no safety assessment was made; begin with the facts themselves")
+    if b.ban:
+        parts.append("fishing ban:\n" + "\n".join(f"- {x}" for x in b.ban))
     if b.outlook:
         parts.append(f"outlook: {b.outlook}")
     if b.places:
@@ -610,7 +629,7 @@ FOLLOW_UP = """
 
 This reply continues a conversation. Before, they asked: "{before}"
 Now they say: "{now}"
-Answer what they say now, first and directly, from the BRIEF, in two to five short sentences. They have read the earlier reply and every measurement is on their screen, so leave out the measurements, fishing zones and boundaries that do not matter for this question, even where a rule above asks for them. If the place or the day is new, give the waves and the wind at the worse of the two places.
+Answer what they say now, first and directly, from the BRIEF, in two to five short sentences. They have read the earlier reply and every measurement is on their screen, so leave out the measurements, fishing zones and boundaries that do not matter for this question, even where a rule above asks for them. If the place or the day is new, give the waves and the wind at the worse of the two places, and any fishing ban.
 Never leave out: the VERDICT if there is one, and what causes it; an official warning; that some data is old or stored; a check that could not be made.
 If they ask why, give the reasons in the BRIEF. Name the place and the day once, so that it is clear what the reply is about. Never confirm a number from their message unless it is in the BRIEF, and do not say what the earlier reply was: you do not have it."""
 
@@ -622,11 +641,26 @@ STORMS_FIRST = """
 They asked about storms and warnings: say what the hazard checks found before anything else."""
 
 
+BAN_FIRST = """
+
+The BRIEF has "fishing ban" lines. This is the law, not the safety check: it does not change the verdict and the verdict does not lift it. Right after the verdict and its cause (or first, if there is no verdict), {how} Then add at most one short sentence: where, for which boats and until when, as those lines say. The full text is on their screen. Never say that anyone is exempt unless a line says it."""
+# Told in its own words, the model dropped "part of" from "banned in part of the sea off Odisha"
+# (seen in Hindi, 2026-12-27). So the first sentence is ours, and verify() looks for it.
+BAN_COPY = 'copy this sentence exactly, changing nothing: "{line}"'
+BAN_TRANSLATE = (
+    'say this faithfully in the language of the reply, keeping "part of", "usual dates" and '
+    '"that I know of" if they are there: "{line}"'
+)
+
+
 async def draft(llm: LLM, b: Brief, *, correction: str | None = None) -> AsyncIterator[str]:
     system = SYNTHESIS_SYSTEM.format(language=LANG_NAMES.get(b.language, b.language))
     user = "BRIEF:\n" + brief_text(b)
     if b.about_storms:
         user += STORMS_FIRST
+    if b.ban:
+        how = BAN_COPY if b.language in BAN_LANGS else BAN_TRANSLATE
+        user += BAN_FIRST.format(how=how.format(line=b.ban_local[0]))
     if b.follows and b.question and b.intent != Intent.GENERAL_KNOWLEDGE:
         user += FOLLOW_UP.format(before=b.follows, now=b.question)
     if correction:
@@ -828,6 +862,12 @@ def verify(text: str, b: Brief) -> Verification:
         # No engine verdict exists, so the prose may not supply one (rule 1).
         if b.verdict is None and (m := _VERDICT_WORDS.search(t)):
             contradiction = f"no safety verdict was computed but the draft says '{m.group(0)}'"
+    # "GO" read aloud without it would send someone out to break the law. A follow-up may leave
+    # it out: it was said before, and it stays on the screen.
+    if b.ban_local and b.language in BAN_LANGS and not b.follows and b.ban_local[0] not in text:
+        contradiction = (
+            contradiction or f'it must contain this sentence exactly: "{b.ban_local[0]}"'
+        )
     script = _foreign_script(text, b.language)
     if script:
         # Seen 2026-12-25: the smaller fallback model answered a Tamil question in Malayalam.
@@ -871,7 +911,8 @@ async def synthesize(llm: LLM | None, b: Brief, *, on_chunk=None) -> Answer:
     t0 = datetime.now(UTC)
     if b.intent == Intent.CLARIFY:
         raise ValueError("clarify plans are answered by the graph, not synthesised")
-    if llm is None:
+    # The law is quoted, not retold: fixed sentences wherever we have them.
+    if llm is None or (b.intent == Intent.BAN and b.language in BAN_LANGS):
         text = template_answer(b)
         return Answer(
             text=text,

@@ -21,6 +21,7 @@ import re
 from datetime import timedelta
 
 from marine.agents.planner import (
+    BAN_WORDS,
     NEEDS_LOCATION,
     STORM_WORDS,
     Day,
@@ -324,7 +325,7 @@ def read_indic(query: str) -> Said | None:
     if lang not in SUPPORTED:
         return None
     q = query.translate(_DIGITS)
-    intent = detect_intent(q)
+    intent = Intent.BAN if BAN_WORDS.search(q) else detect_intent(q)
     loc = find_place(q)
     vessel = _first(VESSEL_WORDS, q)
     m = _LENGTH.search(q)

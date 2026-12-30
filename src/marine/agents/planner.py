@@ -46,6 +46,7 @@ class Intent(StrEnum):
     ROUTE = "route"  # best / safest way to a fishing zone
     CONDITIONS = "conditions"  # waves, wind, visibility, currents, SST — no verdict asked
     CHLOROPHYLL = "chlorophyll"  # productivity, catch decline, anomaly
+    BAN = "fishing_ban"  # is fishing banned by law, from when, for which boats
     GENERAL_KNOWLEDGE = "general_knowledge"  # marine knowledge, no live data needed
     OFF_TOPIC = "off_topic"
     CLARIFY = "clarify"  # cannot proceed without asking (no location, etc.)
@@ -59,6 +60,8 @@ NEEDS_LOCATION = {
     Intent.CHLOROPHYLL,
     Intent.ROUTE,
 }
+# What a conversation can be about. A ban question without a place gets both coasts' dates.
+TOPICS = NEEDS_LOCATION | {Intent.BAN}
 
 
 class Plan(BaseModel):
@@ -183,10 +186,12 @@ def tasks_for(plan: Plan) -> list[Task]:
             Task(
                 id="geo",
                 agent="geospatial",
-                tool="get_pfz_advisory+check_position+predict_boundary_crossing"
+                tool="get_pfz_advisory+check_position+check_fishing_ban+predict_boundary_crossing"
                 + ("+plan_sea_route" if i in (Intent.ROUTE, Intent.PFZ) else ""),
             )
         )
+    if i == Intent.BAN:
+        t.append(Task(id="geo", agent="geospatial", tool="check_fishing_ban"))
     if i in (Intent.CHLOROPHYLL, Intent.PFZ):
         t.append(Task(id="analytics", agent="analytics", tool="get_chlorophyll+anomaly"))
     if i in (Intent.SAFETY, Intent.BOUNDARY, Intent.ROUTE):
@@ -333,6 +338,16 @@ def _mentions(q: str, word: str) -> bool:
     return re.search(rf"\b{word}\b", q) is not None if word == "eez" else word in q
 
 
+# In any language the app reads: fishing banned by law. Looked for before everything else ("is
+# fishing allowed near the border?"), and as whole words: "bandar" is a harbour.
+BAN_WORDS = re.compile(
+    r"\bban(?:s|ned)?\b|\bclosed? season\b|\bpabandi\b|\bnirodhanam\b|\bmeenpidi thadai\b"
+    r"|\bfish(?:ing)?\b(?:\s+\w+){0,3}?\s+(?:allowed|permitted|legal|prohibited|forbidden|illegal)\b"
+    r"|\b(?:allowed|permitted|legal|illegal|forbidden)\s+to\s+fish\b"
+    r"|தடைக்கால|தடை(?!யின்றி|யில்லா)|प्रतिबंध|प्रतिबन्ध|पाबंदी|पाबन्दी"
+    r"|मछली (?:पकड़ने|मारने) (?:पर|की) (?:रोक|मनाही|बंदी)|നിരോധ|ട്രോളിങ്|ട്രോളിംഗ്|വിലക്ക",
+    re.IGNORECASE,
+)
 # In any language the app reads: a cyclone, a storm, lightning or an official warning is what is
 # asked about.
 STORM_WORDS = re.compile(
@@ -451,7 +466,7 @@ def settle_when(plan: Plan, text: str, day: Day | None, part: DayPart | None) ->
 def ask_back(plan: Plan, said: Said, question: str) -> Plan:
     """Turn a question without a usable place into a question back, and keep what it did say, so
     that "Kochi" is enough of an answer."""
-    if said.intent in NEEDS_LOCATION:
+    if said.intent in TOPICS:
         plan.intent = said.intent
         plan.vessel = plan.vessel or said.vessel
         plan.day = said.day or plan.day
@@ -622,7 +637,9 @@ def read_english(query: str) -> Said | None:
     q = query.lower()
     # Priority: a route phrase, then "find / where … fish", then the keyword table in order.
     intent: Intent | None = None
-    if any(_mentions(q, w) for w in KEYWORDS[Intent.ROUTE]):
+    if BAN_WORDS.search(q):
+        intent = Intent.BAN
+    elif any(_mentions(q, w) for w in KEYWORDS[Intent.ROUTE]):
         intent = Intent.ROUTE
     elif FISH_FINDING.search(q):
         intent = Intent.PFZ
@@ -691,6 +708,7 @@ Classify `intent`:
 - route: the best / safest / shortest way or path to get from the harbour to a fishing zone. Set `pfz_index` if a particular zone is named (1 = nearest, "PFZ #2" or "second zone" = 2), else null. Asking only how FAR a zone is, or where it is, is pfz, not route.
 - conditions: asking about waves, wind, swell, visibility, currents, sea temperature — without asking for a verdict.
 - chlorophyll: productivity, plankton, why the catch is declining, unusual water colour.
+- fishing_ban: asking whether fishing is banned or allowed by law, when the yearly ban (closed season, trawling ban, turtle season) starts or ends, or which boats it is for. Never answer it yourself in `knowledge_answer`.
 - general_knowledge: a marine/fishing question that needs no live data (what is a PFZ, what does 2 m swell mean, why is the sea rough in monsoon). Put a short factual answer in `knowledge_answer`, in the user's language, with NO specific forecast numbers for any place or date. NOT general_knowledge if the question names a specific harbour or place and asks what is happening there or why (e.g. "why is the catch falling near Chennai?" is chlorophyll; "how high are the waves at Kochi?" is conditions) — those need live data for that place.
 - off_topic: not about the sea, weather, fishing, boats or the coast.
 - clarify: the request needs live data but the location is missing and cannot be inferred. Put the question to ask in `clarify_question`, in the user's language.
@@ -719,7 +737,10 @@ async def llm_plan(llm: LLM, query: str) -> Plan:
     # What was asked, in English: the asker's own words if they are, else the translation.
     text = (query if detect_script(query) == "en" else plan.english_query or "").lower()
     plan.about_storms = STORM_WORDS.search(f"{query} {plan.english_query}") is not None
-    if plan.intent == Intent.CLARIFY or (plan.intent in NEEDS_LOCATION and plan.location is None):
+    no_place = plan.location is None and (
+        plan.intent in NEEDS_LOCATION or (plan.intent == Intent.BAN and plan.location_name)
+    )
+    if plan.intent == Intent.CLARIFY or no_place:
         said = read_english(text) or Said(language=plan.language, text=text)
         if plan.intent != Intent.CLARIFY:
             said.intent = plan.intent
