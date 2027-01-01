@@ -1627,7 +1627,8 @@ is the summary; the steps after it hold the details.
 | 57 | Faster replies when a model or a source is slow | done |
 | 58 | Follow-up questions: the assistant remembers the conversation | done |
 | 59 | Fishing-ban notice: when fishing is against the law, where, and for which boats | done |
-| 60 | Ready to go online: fits a small free server, phone layout, limits, security updates | done, not online yet |
+| 60 | Ready to go online: fits a small free server, phone layout, limits, security updates | done, online since 1 January 2027 |
+| 61 | Old forecasts never give GO; the visitor's browser helps when the server is refused | done |
 
 ## The three ideas, in plain words
 
@@ -1676,8 +1677,7 @@ wind found further from land.
   with no internet. Android Studio is already on the laptop. Before starting: change the "no native
   mobile app" rule in `CLAUDE.md`, and find an Android phone to test on.
 - **Every March:** read the new fishing-ban orders and add the year in `geo/closed_season.py` (Step 59).
-- **Online hosting:** everything is prepared (Step 60). What is left is the account on Render and pressing Deploy
-  (`docs/deploy.md`).
+- **Online:** https://sagar-setu-sku3.onrender.com (Steps 60 and 61). New versions: `docs/deploy.md`.
 
 ## The steps in detail
 
@@ -2223,3 +2223,39 @@ official service.
 has a new known problem without a fix; it is only in the research tools.
 
 615 tests pass (595 before), lint, type check and both security checks clean. Not online yet: that needs an account.
+
+### Step 61 · The first day online: an old forecast said GO (2027-01-01)
+
+The app went online at https://sagar-setu-sku3.onrender.com. Page, languages, follow-ups and warnings worked, and answers took
+2 to 7 s. A test of the live site then found this:
+
+**The problem.** Open-Meteo refused the server's requests for wind, visibility and storm data (HTTP 429, "too many
+requests"). It counts requests by internet address, and a free server most likely shares its address with other people's
+programs. So the app used its saved copy, and said **GO for 2 January from a wind forecast saved on 26 December**. It did
+say that the data was a stored copy. It should not have said GO. The same could happen offline on a laptop.
+
+**What was done:**
+
+1. **A forecast fetched more than 24 hours ago never gives GO** (`risk/rules.py`, a ninth parameter). It can still say
+   DO NOT SAIL: an old forecast may keep a boat in, never send it out. The reason is told in four languages. 24 hours is
+   our own rule, agreed with the project owner; the forecast was compared with satellites one day ahead (Step 49), and
+   nothing older was ever tested.
+2. **When the server is refused, the visitor's browser fetches the forecast** (`sources/relay.py`). Their phone has an
+   address, and an allowance, of its own. The server tells the page what to fetch, the page sends it back (about 3 kB), and
+   the question goes on. The same forecast, the same engine.
+3. **A service that says "too many" is left alone for 10 minutes.**
+
+**What comes from a phone is not trusted further than needed.** Only Open-Meteo's two addresses are ever fetched. What comes
+back must be for that place, with every variable, whole hours and proper numbers. It is used for that one answer and
+never kept for anyone else, so a false forecast fools only the person who sends it.
+
+**Tested** in Docker with the weather refused, as on Render: the browser fetched it in 0.6 s, the answer used live wind, and
+the next question used it again without asking. Without the browser's help the same questions now give CAUTION.
+
+- *Caught by a test:* a place given as "not a number" passed the first version of the check.
+- *Seen in a real reply:* "some data is old, naming open_meteo/weather". The model now gets plain words: "wind and weather".
+
+**Still open:** the tests use the saved data of 26 December and its dates. Refreshing the saved data (`scripts/snapshot.py`)
+will make some of them fail until they have a copy of their own.
+
+641 tests pass (615 before), lint and type check clean.

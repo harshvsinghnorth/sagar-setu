@@ -16,6 +16,7 @@ def _fresh_circuit_breaker():
     """A host marked unreachable by one test must not be skipped in the next."""
     net.reset()
     base._failed_lately.clear()
+    base._refused.clear()
     yield
     net.reset()
 

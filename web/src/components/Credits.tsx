@@ -13,7 +13,8 @@ export default function Credits() {
   return (
     <footer className="credits">
       <p>
-        Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a> (CC BY 4.0).
+        Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a> (CC BY 4.0), sometimes
+        fetched by your own browser.
         A student project, not an official service: before you sail, follow the warnings of INCOIS, the India
         Meteorological Department and the Coast Guard (1554 for rescue at sea).
       </p>

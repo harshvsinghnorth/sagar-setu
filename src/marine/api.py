@@ -15,7 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager, nullcontext, suppress
 from datetime import UTC, datetime
 from functools import lru_cache
 from importlib import import_module
@@ -42,7 +42,7 @@ from marine.geo.offshore import offshore_point
 from marine.limits import Limits
 from marine.risk.rules import RiskVerdict
 from marine.risk.thresholds import TABLE_SOURCE, TABLES, VesselClass
-from marine.sources import gdacs, incois_pfz, incois_warnings, metar, sachet
+from marine.sources import gdacs, incois_pfz, incois_warnings, metar, relay, sachet
 from marine.sources.base import PointQuery
 from marine.sources.open_meteo import OpenMeteoMarine, OpenMeteoWeather
 from marine.tools import ToolContext
@@ -130,6 +130,8 @@ class AskRequest(BaseModel):
     heading_deg: float | None = Field(default=None, ge=0, lt=360)
     speed_kt: float | None = Field(default=None, ge=0, le=40)
     llm: str = "auto"
+    # The page can fetch a forecast for us if the weather service refuses this server.
+    can_fetch: bool = False
     # The `memory` of the last answer, sent back unchanged. The server keeps no conversations.
     memory: Memory | None = None
 
@@ -491,6 +493,9 @@ async def ask_endpoint(req: AskRequest, request: Request) -> Response:
     async def on_event(ev: dict) -> None:
         await queue.put(("agent", ev))
 
+    async def on_fetch(wanted: dict) -> None:
+        await queue.put(("fetch", wanted))
+
     async def on_verdict(verdict: RiskVerdict, brief: Brief) -> None:
         await queue.put(("verdict", _verdict_payload(verdict, brief)))
 
@@ -513,16 +518,17 @@ async def ask_endpoint(req: AskRequest, request: Request) -> Response:
                     await asyncio.wait_for(app.state.ready.wait(), WAIT_FOR_READY_S)
             from marine.graph import ask_streaming  # already loaded by `prewarm`
 
-            state = await ask_streaming(
-                req.query,
-                llm=req.llm,
-                ctx=ToolContext(),
-                on_chunk=on_chunk,
-                on_event=on_event,
-                on_verdict=on_verdict,
-                overrides=overrides,
-                before=req.memory,
-            )
+            with relay.Relay(on_fetch) if req.can_fetch else nullcontext():
+                state = await ask_streaming(
+                    req.query,
+                    llm=req.llm,
+                    ctx=ToolContext(),
+                    on_chunk=on_chunk,
+                    on_event=on_event,
+                    on_verdict=on_verdict,
+                    overrides=overrides,
+                    before=req.memory,
+                )
             await queue.put(("result", _result_payload(state) | {"limited": may != "ok"}))
         except Exception as e:  # noqa: BLE001 — the client must always get a terminal event
             log.exception("ask failed")
@@ -549,6 +555,27 @@ async def ask_endpoint(req: AskRequest, request: Request) -> Response:
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+# -- a forecast from the asker's device (sources/relay.py) ---------------------------------------
+
+
+@app.post("/relay/{token}/{n}")
+async def relay_endpoint(token: str, n: int, request: Request) -> Response:
+    question = relay.find(token)
+    if question is None:
+        return JSONResponse({"detail": "No such open question."}, status_code=404)
+    body = bytearray()
+    async for part in request.stream():
+        body += part
+        if len(body) > relay.MAX_BYTES:
+            return JSONResponse({"detail": "Too large."}, status_code=413)
+    try:
+        question.deliver(n, bytes(body))
+    except ValueError as e:
+        log.warning("relay: not used: %s", e)
+        return JSONResponse({"detail": "Not the forecast that was asked for."}, status_code=422)
+    return Response(status_code=204)
 
 
 # -- the page -------------------------------------------------------------------------------------

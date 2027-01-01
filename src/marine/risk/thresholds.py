@@ -160,6 +160,12 @@ THUNDER_AHEAD_H = 3.0
 SEA_WARNING_LEVELS = {"WATCH": 1, "ALERT": 2, "WARNING": 3}
 SEA_WARNING_BAND = Band(caution=2, no_go=3)
 
+# A forecast fetched longer ago than this can never give GO; what it says against going still
+# counts. OUR OWN RULE, agreed 2027-01-01, for every boat size: the forecast was compared with
+# satellites one day ahead (docs/evaluation-satellite.md), and nothing older was ever tested. That
+# day the app, refused by the weather service, had said GO from a saved wind forecast 6 days old.
+FORECAST_GOOD_FOR_H = 24.0
+
 # Open-Meteo WMO weather codes that mean thunderstorm — a convective proxy, NOT lightning data.
 THUNDERSTORM_CODES = {95, 96, 99}
 # CAPE (J/kg) above which convection is likely enough to flag caution when we have no

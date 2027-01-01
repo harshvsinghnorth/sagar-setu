@@ -55,9 +55,11 @@ slower.
 
 ## Known limits
 
-- Open-Meteo allows 10 000 calls a day for free and only for non-commercial use. A route or fishing-zone question can
-  use some hundreds. Other Render customers may share our outgoing address, and with it this allowance. If it runs
-  out, the app uses its saved copies and says so.
+- Open-Meteo allows 10 000 calls a day from one internet address, free and only for non-commercial use. Render's free
+  servers most likely share their addresses, and on the first day (1 January 2027) the weather was refused from the start
+  (HTTP 429). Then the visitor's own browser fetches the forecast and hands it over (`sources/relay.py`).
+- If that fails as well, the saved copy answers. A forecast older than 24 hours never gives GO. **For a demo without
+  internet, refresh the saved data on the same day.**
 - Before sharing the address widely: ask INCOIS about reusing its data, and have a native speaker read the Tamil, Hindi
   and Malayalam sentences.
 

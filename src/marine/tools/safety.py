@@ -12,9 +12,15 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 from marine.geo.offshore import offshore_point
-from marine.ledger import EvidenceLedger
+from marine.ledger import EvidenceLedger, Observation
 from marine.risk.rules import RiskInputs, RiskVerdict, evaluate, worst_of_places
-from marine.risk.thresholds import MORNING_HOURS, RAIN_WITH_CAPE_MM, VesselClass
+from marine.risk.thresholds import (
+    FORECAST_GOOD_FOR_H,
+    MORNING_HOURS,
+    RAIN_WITH_CAPE_MM,
+    VesselClass,
+)
+from marine.tools import windows
 from marine.tools.context import ToolContext
 from marine.tools.hazards import HazardQuery, check_hazards
 from marine.tools.ocean import OFFSHORE_VARS, PointWindow, SeriesResult, fan_out
@@ -77,6 +83,23 @@ def sea_warning_status(ctx: ToolContext) -> FeedStatus:
 
 def _ids(obs) -> list[str]:
     return [o.id for o in obs]
+
+
+def _oldest_forecast(
+    waves: list[Observation], weather: list[Observation]
+) -> tuple[float | None, str | None, Observation | None]:
+    """(age in hours, what it is a forecast of, the observation) of the oldest forecast used."""
+    now = windows.utcnow()
+
+    def age(o: Observation) -> float:
+        return max((now - o.fetched_at).total_seconds() / 3600, 0.0)
+
+    used = [(age(o), name, o) for name, obs in (("wave", waves), ("wind", weather)) for o in obs]
+    if not used:
+        return None, None, None
+    top = max(used, key=lambda u: u[0])
+    old = {name for a, name, _ in used if a > FORECAST_GOOD_FOR_H}
+    return top[0], "wave and wind" if len(old) == 2 else next(iter(old), None), top[2]
 
 
 def inputs_from_ledger(
@@ -145,7 +168,14 @@ def inputs_from_ledger(
         ev["cyclone"] = [(cyc or cyc_proof[-1]).id]
     if lit or lit_proof:
         ev["lightning_warning"] = [(lit or lit_proof[-1]).id]
+    age, part, oldest = _oldest_forecast(
+        [o for o in (hs, period) if o], [o for o in (wind, gust, vis, cape, code_obs) if o]
+    )
+    if oldest:
+        ev["forecast_age"] = [oldest.id]
     return RiskInputs(
+        forecast_age_h=age,
+        forecast_old_part=part,
         cyclone_hours=cyc.value if cyc else None,
         cyclone_name=(cyc.note or "").split(":")[0] if cyc else None,
         lightning_warning_km=lit.value if lit else None,
@@ -193,6 +223,10 @@ def merge_route_conditions(inputs: RiskInputs, ledger: EvidenceLedger, ids: list
         if inputs.wind_kt is None or v.value > inputs.wind_kt:
             inputs.wind_kt = v.value
             inputs.evidence["wind"] = [v.id]
+    age, part, oldest = _oldest_forecast(waves, winds)
+    if oldest and age > (inputs.forecast_age_h or 0.0):
+        inputs.forecast_age_h, inputs.forecast_old_part = age, part
+        inputs.evidence["forecast_age"] = [oldest.id]
 
 
 def _why_no_forecast(ledger: EvidenceLedger) -> str:

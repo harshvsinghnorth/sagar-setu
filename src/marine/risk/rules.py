@@ -18,6 +18,7 @@ from marine.risk.thresholds import (
     CALIBRATION,
     CAPE_CAUTION_JKG,
     CAPE_WITH_RAIN_JKG,
+    FORECAST_GOOD_FOR_H,
     LIGHTNING_WARNING_CAUTION_KM,
     SEA_WARNING_BAND,
     TABLE_SOURCE,
@@ -75,6 +76,10 @@ class RiskInputs(BaseModel):
     boundary_name: str | None = None
     boundary_track_checked: bool = False  # a heading was known, so a crossing could be looked for
     boundary_assumed_kt: float | None = None  # the speed used when none was given
+    # How long ago the oldest forecast used here was fetched, and what it is a forecast of:
+    # "wave" | "wind" | "wave and wind" (wind stands for everything from the weather service).
+    forecast_age_h: float | None = None
+    forecast_old_part: str | None = None
     # parameter name → ledger observation ids that produced the value
     evidence: dict[str, list[str]] = Field(default_factory=dict)
 
@@ -504,7 +509,35 @@ def evaluate(inputs: RiskInputs, vessel: VesselClass = VesselClass.TRADITIONAL) 
             )
         )
 
+    params.append(_forecast_age(inputs))
     return _combine(params, vessel, t0)
+
+
+def _how_old(hours: float) -> str:
+    return f"{hours:.0f} h" if hours < 47.5 else f"{hours / 24:.0f} days"
+
+
+def _forecast_age(inputs: RiskInputs) -> ParameterVerdict:
+    """An old forecast can keep a boat in, never send it out. The wording is fixed:
+    agents/localize.py matches it."""
+    age = inputs.forecast_age_h
+    old = age is not None and age > FORECAST_GOOD_FOR_H
+    return ParameterVerdict(
+        parameter="forecast_age",
+        status="evaluated",
+        # No forecast at all is not judged here: a missing wave or wind is never GO anyway.
+        level=None if age is None else Level.CAUTION if old else Level.GO,
+        value=None if age is None else round(age, 1),
+        unit="h",
+        caution_at=FORECAST_GOOD_FOR_H,
+        reason="no forecast to judge"
+        if age is None
+        else f"the {inputs.forecast_old_part or 'saved'} forecast is a saved copy, "
+        f"{_how_old(age)} old, too old to rely on"
+        if old
+        else "the forecast is recent",
+        evidence=inputs.evidence.get("forecast_age", []),
+    )
 
 
 def _combine(params: list[ParameterVerdict], vessel: VesselClass, t0: float) -> RiskVerdict:

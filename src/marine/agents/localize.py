@@ -597,6 +597,12 @@ H: dict[str, dict[str, str]] = {
         "l_near": "மின்னல் சரிபார்ப்பு: {sender} வெளியிட்ட அதிகாரப்பூர்வ எச்சரிக்கை ({kind}) இங்கிருந்து {d} {km} தொலைவில், {t} IST வரை நடைமுறையில் உள்ளது",
         "r_nofc": "இந்த இடத்துக்கு முன்னறிவிப்பு இல்லை: வானிலை சேவையைத் தொடர்புகொள்ள முடியவில்லை",
         "r_notime": "அந்த நேரத்துக்கு இந்த இடத்துக்கான முன்னறிவிப்பு இல்லை",
+        "r_old": "{part} முன்னறிவிப்பு சேமித்த பழைய நகல் ({n} {u} பழையது), நம்ப முடியாத அளவுக்குப் பழையது",
+        "wave": "அலை",
+        "wind": "காற்று",
+        "wave and wind": "அலை, காற்று",
+        "h": "மணிநேரம்",
+        "days": "நாட்கள்",
         "r_copy": "; சேமித்து வைத்ததில் மிக அருகிலுள்ளது {place} இடத்துக்கானது, {d} {km} தொலைவில் — பயன்படுத்த முடியாத அளவு தூரம்",
         "l_thunder": "மின்னல் சரிபார்ப்பு: இங்கிருந்து {d} {km} தொலைவில் உள்ள {name} விமான நிலையத்தில் {t} IST மணிக்கு இடி பதிவானது",
         "r_thunder": "{name} விமான நிலையத்தில் இடி பதிவானது, {d} {km} தொலைவில் — {k} வரம்பான {c} {km}-க்குள்",
@@ -620,6 +626,12 @@ H: dict[str, dict[str, str]] = {
         "l_near": "बिजली जाँच: {sender} की आधिकारिक चेतावनी ({kind}) यहाँ से {d} {km} दूर है, {t} IST तक लागू",
         "r_nofc": "इस जगह का पूर्वानुमान नहीं है: मौसम सेवा से संपर्क नहीं हो सका",
         "r_notime": "उस समय के लिए इस जगह का पूर्वानुमान नहीं है",
+        "r_old": "{part} का पूर्वानुमान पुरानी सहेजी हुई कॉपी है ({n} {u} पुरानी), भरोसा करने के लिए बहुत पुराना",
+        "wave": "लहरों",
+        "wind": "हवा",
+        "wave and wind": "लहरों और हवा",
+        "h": "घंटे",
+        "days": "दिन",
         "r_copy": "; सहेजे हुए में सबसे नज़दीकी {place} का है, {d} {km} दूर — इस्तेमाल के लिए बहुत दूर",
         "l_thunder": "बिजली जाँच: यहाँ से {d} {km} दूर {name} हवाई अड्डे पर {t} IST बजे गरज दर्ज हुई",
         "r_thunder": "{name} हवाई अड्डे पर गरज दर्ज हुई, {d} {km} दूर — {k} स्तर {c} {km} के अंदर",
@@ -643,6 +655,12 @@ H: dict[str, dict[str, str]] = {
         "l_near": "ഇടിമിന്നൽ പരിശോധന: {sender} നൽകിയ ഔദ്യോഗിക മുന്നറിയിപ്പ് ({kind}) ഇവിടെ നിന്ന് {d} {km} അകലെ, {t} IST വരെ നിലവിലുണ്ട്",
         "r_nofc": "ഈ സ്ഥലത്തിന് പ്രവചനം ഇല്ല: കാലാവസ്ഥാ സേവനവുമായി ബന്ധപ്പെടാനായില്ല",
         "r_notime": "ആ സമയത്തേക്ക് ഈ സ്ഥലത്തിന് പ്രവചനം ഇല്ല",
+        "r_old": "{part} പ്രവചനം പഴയ സൂക്ഷിച്ച പകർപ്പാണ് ({n} {u} പഴക്കം), ആശ്രയിക്കാൻ പറ്റാത്തത്ര പഴയത്",
+        "wave": "തിരമാല",
+        "wind": "കാറ്റ്",
+        "wave and wind": "തിരമാല, കാറ്റ്",
+        "h": "മണിക്കൂർ",
+        "days": "ദിവസം",
         "r_copy": "; സൂക്ഷിച്ചതിൽ ഏറ്റവും അടുത്തുള്ളത് {place} എന്ന സ്ഥലത്തിന്റേതാണ്, {d} {km} അകലെ — ഉപയോഗിക്കാൻ കഴിയാത്തത്ര ദൂരം",
         "l_thunder": "ഇടിമിന്നൽ പരിശോധന: ഇവിടെ നിന്ന് {d} {km} അകലെയുള്ള {name} വിമാനത്താവളത്തിൽ {t} IST-ന് ഇടി രേഖപ്പെടുത്തി",
         "r_thunder": "{name} വിമാനത്താവളത്തിൽ ഇടി രേഖപ്പെടുത്തി, {d} {km} അകലെ — {k} പരിധിയായ {c} {km} ഉള്ളിൽ",
@@ -796,6 +814,10 @@ _SEA_WARNING = re.compile(
 _SEA_LATER = re.compile(r"^sea warning check: INCOIS warns about (?P<n>\d+) days ahead")
 _R_SEA = re.compile(rf"^{_KIND} for (?P<area>.+)$")
 
+_R_OLD = re.compile(
+    r"^the (?P<part>wave and wind|wave|wind) forecast is a saved copy, (?P<n>\d+) (?P<u>h|days) old, "
+    r"too old to rely on$"
+)
 _R_NOFC = re.compile(
     r"^no forecast for this place: the weather service could not be reached"
     rf"(?:, and the nearest saved copy is for (?P<place>.+?), (?P<d>{_NUM}) km away, too far to use)?$"
@@ -1009,6 +1031,9 @@ class Localizer:
             return self.h["r_proxy"].format(detail=self.proxy(line[len(_PROXY_CHECKED) :]))
         if line == "no forecast for this place at that time":
             return self.h["r_notime"]
+        m = _R_OLD.match(line)
+        if m:
+            return self.h["r_old"].format(part=self.h[m["part"]], n=m["n"], u=self.h[m["u"]])
         m = _R_NOFC.match(line)
         if m:
             copy = self.h["r_copy"].format(place=m["place"], d=m["d"], km=self.unit("km"))

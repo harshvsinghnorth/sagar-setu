@@ -312,7 +312,9 @@ def build_brief(
         if any(p.status == "verdict" for p in verdict.places):
             b.places = _places_line(verdict.places)
         nums |= {
-            float(m) for r in b.reasons for m in re.findall(r"saved copy is for .+?, (\d+) km", r)
+            float(m)
+            for r in b.reasons
+            for m in re.findall(r"saved copy(?: is for .+?)?, (\d+) (?:km|h|days)", r)
         }
         b.gaps += verdict.data_gaps
         th = TABLES[verdict.vessel_class]
@@ -563,7 +565,7 @@ SYNTHESIS_SYSTEM = """You write the reply of a marine safety assistant for small
 Absolute rules:
 1. If the BRIEF has a VERDICT line, that verdict (GO / CAUTION / DO NOT SAIL) is final: begin the reply with the exact words given after "begin the reply with", and never soften it, hedge it, or add your own judgement about safety. Unless the verdict is GO, never say that any place, time or condition is safe, and when it is DO NOT SAIL never say they can or may go. If the BRIEF has NO VERDICT line, no safety assessment was made: do not write GO, CAUTION, DO NOT SAIL, safe, or unsafe anywhere in the reply — report the facts only.
 2. Use ONLY numbers that appear in the BRIEF. Do not compute, convert, round differently, or estimate any number. If a value is not in the BRIEF, do not mention one.
-3. If the BRIEF has a "degradation" section, one sentence of your reply MUST say that some data is old or from a stored copy, naming only the data the degradation section actually lists. Each line there begins with the source, which names the data: open_meteo/marine = waves and currents, open_meteo/weather = wind and weather, noaa_coastwatch/viirs_chl = chlorophyll, incois/pfz = the fishing-zone advisory, gdacs = cyclone information, ndma/sachet = lightning warnings, aviationweather/metar = airport thunder reports, incois/sea_warnings = INCOIS sea warnings. Never name a source the section does not list. If it lists "data gaps", say in one short sentence what could not be checked, naming only the items listed there. If the BRIEF has NO "data gaps" section, never write that anything could not be checked, and never list what the BRIEF does not mention — a question about fishing zones is not asked about waves or wind, and their absence is not a gap.
+3. If the BRIEF has a "degradation" section, one sentence of your reply MUST say that some data is old or from a stored copy, naming only the data the degradation section actually lists. Say it in everyday words. If it lists "data gaps", say in one short sentence what could not be checked, naming only the items listed there. If the BRIEF has NO "data gaps" section, never write that anything could not be checked, and never list what the BRIEF does not mention — a question about fishing zones is not asked about waves or wind, and their absence is not a gap.
 4. Write in {language}. Simple spoken register, as to a working fisherman, not a scientist. Short sentences. No markdown headers, no bullet symbols, at most 6 sentences unless the BRIEF has many findings.
 5. Give the practical bearing and distance for fishing zones as a fisherman would use them (compass point and km).
 6. Do not add safety tips, disclaimers or advice beyond what the BRIEF supports.
@@ -574,6 +576,26 @@ Absolute rules:
 11. If the BRIEF has a route: give the legs as compass direction and km, the time, how far inside the maritime boundary it stays, and what the straight line would have meant. End with one short sentence that this is advice, not a navigation chart.
 12. If the BRIEF has an "outlook" line, say it in one short sentence.
 13. If the boundary line says a speed was assumed, say so: the fisherman did not give one."""
+
+
+# The model repeats what it is given: "some data is old, naming open_meteo/weather" (2027-01-01).
+DATA_NAMES = {
+    "open_meteo/marine": "waves and currents",
+    "open_meteo/weather": "wind and weather",
+    "noaa_coastwatch/viirs_chl": "plankton (chlorophyll)",
+    "incois/pfz": "the fishing-zone advisory",
+    "incois/sea_warnings": "INCOIS sea warnings",
+    "gdacs": "cyclone information",
+    "ndma/sachet": "lightning warnings",
+    "aviationweather/metar": "thunder reports from airports",
+}
+
+
+def _plainly(degraded: str) -> str:
+    """ "open_meteo/weather: snapshot" → "wind and weather: from a stored copy"."""
+    source, _, how = degraded.partition(": ")
+    name = next((n for k, n in DATA_NAMES.items() if source.startswith(k)), source)
+    return f"{name}: " + {"snapshot": "from a stored copy", "stale_cache": "old"}.get(how, how)
 
 
 def brief_text(b: Brief) -> str:
@@ -614,7 +636,7 @@ def brief_text(b: Brief) -> str:
     if b.analytics:
         parts.append("analytics:\n" + "\n".join(f"- {x}" for x in b.analytics))
     if b.degradation:
-        parts.append("degradation:\n" + "\n".join(f"- {d}" for d in b.degradation))
+        parts.append("degradation:\n" + "\n".join(f"- {_plainly(d)}" for d in b.degradation))
     if b.gaps:
         # Plain words, not variable names: the model copies whatever it is given.
         parts.append(

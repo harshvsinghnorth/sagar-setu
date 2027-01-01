@@ -28,6 +28,7 @@ from pydantic import BaseModel
 from marine import net
 from marine.config import CACHE_DIR, SNAPSHOT_DIR, settings
 from marine.ledger import Observation, Provenance
+from marine.sources import relay
 
 log = logging.getLogger(__name__)
 
@@ -221,6 +222,10 @@ WHOLE_FETCH_S = 4.0
 # A source that is no safety input and has just failed is not waited for again for this long.
 RETRY_LATER_S = 300.0
 _failed_lately: dict[str, tuple[float, str]] = {}  # host -> (time.monotonic(), error)
+# "Too many requests": a service that says so is left alone for a while.
+REFUSED = "HTTP 429"
+ASK_AGAIN_S = 600.0
+_refused: dict[str, float] = {}  # host -> time.monotonic()
 
 
 async def try_live(
@@ -236,6 +241,9 @@ async def try_live(
     if optional and (rec := _failed_lately.get(net.host_of(url))):
         if (age := time.monotonic() - rec[0]) < RETRY_LATER_S:
             return f"{rec[1]} {age:.0f} s ago; not asked again yet"
+    host = net.host_of(url)
+    if (refused := _refused.get(host)) and time.monotonic() - refused < ASK_AGAIN_S:
+        return await _from_the_asker(url, REFUSED)
     task = _inflight.get(url)
     if task is None or task.get_loop() is not asyncio.get_running_loop():
         task = _inflight[url] = asyncio.create_task(_network(url, now, timeout_s))
@@ -255,7 +263,27 @@ async def try_live(
         out = f"no answer in {limit:g} s"
     if optional and isinstance(out, str):
         _failed_lately[net.host_of(url)] = (time.monotonic(), out)
+    if out == REFUSED:
+        _refused[host] = time.monotonic()
+        return await _from_the_asker(url, out)
     return out
+
+
+async def _from_the_asker(url: str, error: str) -> FetchOutcome | str:
+    """This server was refused: may the asker's own device fetch it? (sources/relay.py)"""
+    helper = relay.current.get()
+    t0 = time.perf_counter()
+    got = await helper.fetch(url) if helper else None
+    if got is None:
+        return error
+    payload, fetched_at = got
+    return FetchOutcome(
+        payload,
+        "live",
+        fetched_at,
+        round((time.perf_counter() - t0) * 1000),
+        "fetched by your own device, because the service refused this server",
+    )
 
 
 # INCOIS's warning service sends its complete answer with 202 ("accepted") instead of 200.

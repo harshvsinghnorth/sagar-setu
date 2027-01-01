@@ -164,7 +164,7 @@ export async function askStream(
       res = await fetch(`${API}/ask`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ ...body, can_fetch: true }),
         signal: timeout.signal,
       });
     } catch {
@@ -188,6 +188,35 @@ export async function askStream(
   if (!gotResult && !gotError && !signal?.aborted) {
     h.onError("The answer was cut off before it finished — the server stopped responding. Try again.");
   }
+}
+
+// The weather service counts requests by internet address, and the server shares its address with
+// strangers. When it is refused, this page fetches the forecast and hands it over. Only from here:
+const MAY_FETCH = ["https://api.open-meteo.com/", "https://marine-api.open-meteo.com/"];
+const KEEP_MS = 25 * 60_000;
+const forecasts = new Map<string, { at: number; payload: unknown }>();
+
+async function fetchForServer({ token, n, url }: { token: string; n: number; url: string }): Promise<void> {
+  let answer: object = { refused: true };
+  try {
+    let kept = forecasts.get(url);
+    if (!kept || Date.now() - kept.at > KEEP_MS) {
+      if (!MAY_FETCH.some((start) => url.startsWith(start))) throw new Error("not a weather address");
+      const r = await fetch(url, { signal: AbortSignal.timeout(6000) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      kept = { at: Date.now(), payload: await r.json() };
+      forecasts.set(url, kept);
+      if (forecasts.size > 30) forecasts.delete(forecasts.keys().next().value!);
+    }
+    answer = { payload: kept.payload, age_s: (Date.now() - kept.at) / 1000 };
+  } catch { /* refused here as well: say so, and the server uses its saved copy */ }
+  try {
+    const plain = new Blob([JSON.stringify(answer)]);
+    const body = "CompressionStream" in window
+      ? await new Response(plain.stream().pipeThrough(new CompressionStream("gzip"))).blob()
+      : plain;
+    await fetch(`${API}/relay/${token}/${n}`, { method: "POST", body });
+  } catch { /* the server stops waiting by itself */ }
 }
 
 async function readStream(stream: ReadableStream<Uint8Array>, h: AskHandlers): Promise<void> {
@@ -215,6 +244,7 @@ async function readStream(stream: ReadableStream<Uint8Array>, h: AskHandlers): P
       else if (event === "chunk") h.onChunk(payload.text);
       else if (event === "reset") h.onReset();
       else if (event === "result") h.onResult(payload);
+      else if (event === "fetch") void fetchForServer(payload);
       else if (event === "error") h.onError(payload.message);
     }
   }
