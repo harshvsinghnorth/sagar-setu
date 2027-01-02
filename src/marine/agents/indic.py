@@ -31,6 +31,7 @@ from marine.agents.planner import (
     Said,
     ask_back,
     detect_script,
+    parts_named,
     plan_from,
     read_english,
 )
@@ -222,21 +223,35 @@ DAY_WORDS: dict[str, Day] = {
 PART_WORDS: dict[str, DayPart] = {
     "அதிகாலை": "early_morning",
     "விடியற்காலை": "early_morning",
+    "காலை சீக்கிர": "early_morning",
+    "காலையில் சீக்கிர": "early_morning",
     "காலை": "morning",
     "மதியம்": "afternoon",
     "மாலை": "evening",
+    "சாயங்கால": "evening",
+    "சாயந்தர": "evening",
+    "சாயந்திர": "evening",
     "இரவு": "night",
     "तड़के": "early_morning",
     "भोर": "early_morning",
     "सुबह-सुबह": "early_morning",
+    "सुबह सुबह": "early_morning",
+    "सुबह जल्दी": "early_morning",
+    "जल्दी सुबह": "early_morning",
+    "सुबह सवेरे": "early_morning",
+    "सुबह-सवेरे": "early_morning",
     "सुबह": "morning",
+    "सवेरे": "morning",
     "दोपहर": "afternoon",
     "शाम": "evening",
     "रात": "night",
     "പുലർച്ചെ": "early_morning",
+    "അതിരാവിലെ": "early_morning",
+    "രാവിലെ നേരത്തെ": "early_morning",
     "രാവിലെ": "morning",
     "ഉച്ച": "afternoon",
-    "വൈകുന്നേരം": "evening",
+    "വൈകുന്നേര": "evening",
+    "വൈകിട്ട": "evening",
     "രാത്രി": "night",
 }
 VESSEL_WORDS: dict[str, VesselClass] = {
@@ -353,6 +368,22 @@ def read_indic(query: str) -> Said | None:
         speed_kt=float(sm.group(1)) if sm else None,
         about_storms=STORM_WORDS.search(q) is not None,
     )
+
+
+def own_part(query: str, english: str, model: DayPart | None) -> DayPart | None:
+    """The part of the day a question names, or None if it names none. The asker's own word
+    decides, then the model's translation of it. The model's own pick counts only where more
+    than one is named ("it was rough this morning, can I go in the evening?").
+
+    Seen live 2027-01-02: for सुबह (morning) the model picked "early_morning", and the hours
+    after 08:00 were not checked."""
+    found: set[DayPart] = set()
+    if detect_script(query) in SUPPORTED:
+        found = {p for w, p in PART_WORDS.items() if starts_a_word(query, w)}
+    found = found or parts_named(english)
+    if "early_morning" in found:
+        found.discard("morning")  # "early morning" holds both words
+    return found.pop() if len(found) == 1 else model if found else None
 
 
 def indic_plan(query: str) -> Plan | None:

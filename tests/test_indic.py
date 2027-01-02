@@ -5,8 +5,11 @@ No network, no model."""
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
+from marine.agents.conversation import Memory
 from marine.agents.indic import indic_plan
 from marine.agents.localize import localized_template
 from marine.agents.planner import Intent, detect_script, make_plan
@@ -14,7 +17,8 @@ from marine.agents.synthesis import Brief, verify
 from marine.graph import ask
 from marine.risk.thresholds import VesselClass
 from marine.tools import ToolContext
-from marine.tools.locations import find_indic_place, starts_a_word
+from marine.tools.locations import LocationQuery, find_indic_place, resolve_location, starts_a_word
+from marine.tools.windows import IST, utcnow
 
 T, M, ME = VesselClass.TRADITIONAL, VesselClass.MOTORISED, VesselClass.MECHANISED
 
@@ -346,3 +350,84 @@ def test_both_places_are_named_in_the_askers_language(lang):
     # Only the bracketed verdict and compass codes, the place name and the date stay in English.
     for english in ("shore", "out to sea", "places", "waves", "worst", "decides", "threshold"):
         assert english not in text, english
+
+
+# -- the asker's own word for the part of the day (BUILD_LOG Step 62) ------------------------------
+
+
+class Translator:
+    """A model that puts the question into English as it is told to."""
+
+    name = "fake"
+
+    def __init__(self, english, **plan):
+        self.plan = {"language": "hi", "english_query": english, "intent": "safety", **plan}
+
+    async def complete(self, *a, **k):
+        return json.dumps(self.plan)
+
+
+EARLY = "early_morning"
+
+
+@pytest.mark.parametrize(
+    "query, english, picked, hours",
+    [
+        # As on the live site, 2027-01-02: only 03:00 to 08:00 was checked for a morning trip.
+        ("क्या कल सुबह वेरावल से समुद्र में जाना सुरक्षित है?", "tomorrow morning", EARLY, (5, 12)),
+        ("நாளை காலை வெராவலில் இருந்து கடலுக்கு போகலாமா?", "early tomorrow morning", EARLY, (5, 12)),
+        ("നാളെ രാവിലെ വെരാവലിൽ നിന്ന് കടലിൽ പോകാമോ?", "before dawn tomorrow", EARLY, (5, 12)),
+        ("कल शाम को वेरावल से जा सकते हैं?", "tomorrow night", "night", (17, 21)),
+        # Left out of the translation altogether.
+        ("कल शाम को वेरावल से जा सकते हैं?", "tomorrow", "morning", (17, 21)),
+        ("நாளை சாயங்காலம் வெராவலில் இருந்து போகலாமா?", "tomorrow", "morning", (17, 21)),
+        ("നാളെ വൈകിട്ട് വെരാവലിൽ നിന്ന് പോകാമോ?", "tomorrow", "morning", (17, 21)),
+        # Early is early, in their words too.
+        ("कल सुबह जल्दी वेरावल से जा सकते हैं?", "tomorrow morning", "morning", (3, 8)),
+        ("நாளை அதிகாலை வெராவலில் இருந்து போகலாமா?", "tomorrow morning", "morning", (3, 8)),
+        ("നാളെ അതിരാവിലെ വെരാവലിൽ നിന്ന് പോകാമോ?", "tomorrow morning", "morning", (3, 8)),
+        # A language whose words we do not know: the translation, and not the separate pick.
+        ("రేపు ఉదయం వెరావల్ నుండి వెళ్ళవచ్చా?", "tomorrow morning", EARLY, (5, 12)),
+        ("రేపు తెల్లవారుజామున వెరావల్ నుండి వెళ్ళవచ్చా?", "early tomorrow morning", "morning", (3, 8)),
+        # Two parts of the day: only the model can tell which one is meant.
+        ("सुबह समुद्र ख़राब था, कल शाम वेरावल से जा सकते हैं?", "tomorrow evening", "evening", (17, 21)),
+    ],
+)
+async def test_the_askers_word_for_the_hours_decides(query, english, picked, hours):
+    text = f"is it safe to go to sea from Veraval {english}?"
+    chennai = resolve_location(LocationQuery(name="Chennai"))
+    for before in (None, Memory(location=chennai, question="x", at=utcnow())):
+        llm = Translator(text, location_name="Veraval", part=picked, day="tomorrow")
+        plan = await make_plan(query, llm, before=before)
+        start, end = (t.astimezone(IST) for t in plan.window())
+        assert (start.hour, end.hour) == hours, plan.source
+        assert plan.location.name == "Veraval"
+
+
+@pytest.mark.parametrize(
+    "query, hours",
+    [
+        ("is it safe off Kochi tomorrow morning?", (5, 12)),
+        ("is it safe off Kochi early tomorrow morning?", (3, 8)),
+        ("kal subah jaldi Kochi se jana safe hai kya?", (3, 8)),
+        ("is it too early to go from Kochi tomorrow morning?", (5, 12)),
+    ],
+)
+async def test_early_morning_in_latin_letters(query, hours):
+    llm = Translator(query, language="en", location_name="Kochi", part="night", day="tomorrow")
+    plan = await make_plan(query, llm)
+    assert tuple(t.astimezone(IST).hour for t in plan.window()) == hours
+
+
+async def test_a_clock_time_still_decides():
+    q = "कल सुबह 4 बजे वेरावल से जा सकते हैं?"
+    llm = Translator("can I go from Veraval at 4 am tomorrow?", location_name="Veraval")
+    plan = await make_plan(q, llm)
+    assert plan.window()[0].astimezone(IST).hour == 4
+
+
+async def test_yesterday_is_not_turned_into_tomorrow():
+    """कल is both. Only the part of the day is taken from the asker's word, never the day."""
+    llm = Translator("was it safe off Veraval yesterday morning?", location_name="Veraval")
+    plan = await make_plan("क्या कल सुबह वेरावल में समुद्र ठीक था?", llm)
+    assert plan.intent == Intent.CLARIFY and plan.when_problem == "past"

@@ -346,3 +346,19 @@ def test_a_reply_may_write_the_month_in_its_own_language():
     assert "23:30 IST 28 Dec" in brief_text(b) and "3.7" in template_answer(b)
     assert not verify("समुद्र में न जाएँ. लहरें 4.7 मीटर तक", b).ok
     assert fast_plan("Is it safe off Kochi tomorrow?").about_storms is False
+
+
+@pytest.mark.parametrize("lang", ["ta", "hi", "ml", "en", "te"])
+def test_the_model_is_given_the_checks_in_the_askers_language(lang):
+    """From the English lines it wrote "INCOIS has issued a (WATCH)" without saying of what, and
+    "there is no lightning warning" where it was too early for one (live, 2027-01-02)."""
+    lines = [
+        LINES[1],
+        "lightning check: official warnings are issued only a few hours ahead; none can "
+        "cover this window yet",
+    ]
+    b = Brief(language=lang, intent=Intent.SAFETY, location="Kochi", verdict="GO", hazards=lines)
+    text = brief_text(b)
+    for line in lines:
+        ours = Localizer(lang).hazard(line) if lang in ("ta", "hi", "ml") else line
+        assert ours in text and (line in text) == (ours == line)

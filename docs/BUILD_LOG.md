@@ -2259,3 +2259,25 @@ the next question used it again without asking. Without the browser's help the s
 will make some of them fail until they have a copy of their own.
 
 641 tests pass (615 before), lint and type check clean.
+
+### Step 62 · The live site checked, and two faults found there (2027-01-02)
+
+The version of Step 61 went online and was tested at its real address. **It works:** the visitor's browser fetched the wind and
+weather (marked "live"), wind, gusts and visibility were exactly what Open-Meteo gives directly, and answers took 1.3 to 3 s in English,
+Hindi and Tamil, with a follow-up and a route. The phone layout works. Without a browser's help the same questions give CAUTION,
+never GO.
+
+**1. Too few hours checked.** "कल सुबह" (tomorrow morning) was checked from 03:00 to 08:00. In English the same question is
+checked from 05:00 to 12:00. Wind that rises at 10:00 would not have counted. The language model fills in "part of the day"
+when a question is not in plain English, and it had picked "early morning". It is rare: 12 of 12 were right when tried again.
+But a model must not choose the hours of a safety check.
+Now **the fisherman's own word decides** (`agents/indic.py`, `own_part`): first the word we know, then its translation. The model's
+pick counts only if the question names two parts of the day. Words for "early" and "evening" that were missing are added in
+Hindi, Tamil and Malayalam, and "early tomorrow morning" in English now means 03:00 to 08:00.
+
+**2. Warnings told badly in Hindi, Tamil and Malayalam.** Some replies said "INCOIS has issued a (WATCH)" without saying of
+what. Some said "there is no lightning warning" when it was only too early for one. The model was translating our English lines.
+It now gets the sentences we already had in those languages. Measured with 16 real replies before and 16 after: afterwards
+every reply that mentions the warning says what it is for, and none says "no lightning warning".
+
+665 tests pass (641 before), lint clean.

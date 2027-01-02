@@ -24,7 +24,7 @@ from marine.agents.ban_text import LANGS as BAN_LANGS
 from marine.agents.ban_text import ban_lines
 from marine.agents.llm import LLM, LLMUnavailable
 from marine.agents.localize import LANGS as LOCALIZED
-from marine.agents.localize import localized_template, verdict_phrase
+from marine.agents.localize import Localizer, localized_template, verdict_phrase
 from marine.agents.planner import SCRIPTS, Intent, Plan
 from marine.agents.specialists import AnalyticsFinding, GeoFinding, OceanFinding
 from marine.ledger import EvidenceLedger
@@ -571,7 +571,7 @@ Absolute rules:
 6. Do not add safety tips, disclaimers or advice beyond what the BRIEF supports.
 7. Do not mention the evidence ids like obs_0012, the source names, or the word BRIEF.
 8. Keep each number with the unit the BRIEF gives it, translated correctly: kt = knots (a SPEED — wind, gusts, boat speed; never seconds), s = seconds (wave period), m = metres, km = kilometres, mg/m3 = milligrams per cubic metre. Knots in Tamil is நாட், in Hindi नॉट, in Malayalam നോട്ട്.
-9. If the BRIEF has "hazard checks", say in one or two short sentences what the cyclone check and the lightning check found, exactly as stated there (a storm's name, the office that issued a lightning warning and the airport that reported thunder may be mentioned). If there is a "sea warning check", say what INCOIS has issued and until when, and keep its level word in English in brackets, (WATCH), (ALERT) or (WARNING): a watch is not a warning. These lines report checks; they are not a safety judgement of their own.
+9. If the BRIEF has "hazard checks", say in one or two short sentences what the cyclone check and the lightning check found, exactly as stated there (a storm's name, the office that issued a lightning warning and the airport that reported thunder may be mentioned). If there is a "sea warning check", say what INCOIS has issued, for what (high waves, swell surge, ocean current) and until when, and keep its level word in English in brackets, (WATCH), (ALERT) or (WARNING): a watch is not a warning. If a line says no warning can cover this window yet, say it is too early to know, never that there is none. These lines report checks; they are not a safety judgement of their own.
 10. If the BRIEF has a "places" line, two places were checked: say in one short sentence which one decides the verdict and how the other differs. The verdict is for the whole trip: never present the milder place as permission to go. "out at sea" gives the conditions at the far place, "conditions near the shore" those at the near one; do not mix them up.
 11. If the BRIEF has a route: give the legs as compass direction and km, the time, how far inside the maritime boundary it stays, and what the straight line would have meant. End with one short sentence that this is advice, not a navigation chart.
 12. If the BRIEF has an "outlook" line, say it in one short sentence.
@@ -626,7 +626,11 @@ def brief_text(b: Brief) -> str:
         near = "conditions near the shore" if b.offshore else "conditions"
         parts.append(f"{near} (worst in window):\n" + "\n".join(f"- {c}" for c in b.conditions))
     if b.hazards:
-        parts.append("hazard checks:\n" + "\n".join(f"- {h}" for h in b.hazards))
+        # In the asker's language where we have the sentence. Given the English one, the model
+        # wrote "INCOIS has issued a (WATCH)" without saying of what, and "there is no lightning
+        # warning" where it is too early for one (Hindi, Tamil, Malayalam, 2027-01-02).
+        own = Localizer(b.language).hazard if b.language in LOCALIZED else str
+        parts.append("hazard checks:\n" + "\n".join(f"- {own(h)}" for h in b.hazards))
     if b.pfz:
         parts.append("fishing zones:\n" + "\n".join(f"- {p}" for p in b.pfz))
     if b.boundary:

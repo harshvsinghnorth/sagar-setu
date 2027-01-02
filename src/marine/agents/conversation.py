@@ -525,6 +525,7 @@ async def _read_with_model(llm: LLM, query: str, before: Memory) -> Plan:
         plan.intent, plan.knowledge_answer = Intent.SAFETY, None
     said = read_english(english) or Said(language=plan.language, text=english)
     said.language = plan.language
+    said.part = indic.own_part(query, english, plan.part)
     said.place_name = plan.location_name
     said.place = (
         resolve_location(LocationQuery(name=plan.location_name)) if plan.location_name else None

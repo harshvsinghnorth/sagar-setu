@@ -422,8 +422,22 @@ def _day(q: str) -> Day | None:
     return next((d for w, d in DAY_WORDS.items() if re.search(rf"\b{re.escape(w)}\b", q)), None)
 
 
+# "Early tomorrow morning", "kal subah jaldi".
+_EARLY = re.compile(
+    r"\bearly\b(?:\W+\w+){0,2}?\W+morning\b|\bmorning\W+early\b"
+    r"|\bsubah\W+(?:subah|jaldi)\b|\bjaldi\W+subah\b"
+)
+
+
 def _part(q: str) -> DayPart | None:
+    if _EARLY.search(q):
+        return "early_morning"
     return next((p for w, p in PART_WORDS.items() if w in q), None)
+
+
+def parts_named(q: str) -> set[DayPart]:
+    """Every part of the day that English (or Latin-script Hindi) words name."""
+    return {p for w, p in PART_WORDS.items() if w in q} | {p for p in [_part(q)] if p}
 
 
 def settle_when(plan: Plan, text: str, day: Day | None, part: DayPart | None) -> Plan:
@@ -723,7 +737,7 @@ Rules:
 
 
 async def llm_plan(llm: LLM, query: str) -> Plan:
-    from marine.agents.indic import not_found_reply  # indic imports this module
+    from marine.agents.indic import not_found_reply, own_part  # indic imports this module
 
     plan = await complete_structured(llm, PLANNER_SYSTEM, query, Plan, max_tokens=600)
     plan.source, plan.model_unavailable, plan.clarify_question = (
@@ -752,7 +766,10 @@ async def llm_plan(llm: LLM, query: str) -> Plan:
         return ask_back(plan, said, question)
     if plan.heading_deg is None:
         plan.heading_deg = find_heading(text)
-    return settle_when(plan, text, _day(text), _part(text))
+    day, part = _day(text), own_part(query, text, plan.part)
+    if part and read_when(text, part, day).start_hour is None:  # a clock time says more
+        plan.part = part
+    return settle_when(plan, text, day, part)
 
 
 async def make_plan(
